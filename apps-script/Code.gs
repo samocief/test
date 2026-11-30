@@ -53,8 +53,10 @@
  * Prepočítať body (tRecalc: kľúč a znenie otázok sa znova načíta z hárka Otázky a prepočítajú sa všetci). Anulovať otázku
  * (tVoid: v balíku void = 'full' plný bod pre všetkých, 'skip' nezapočíta sa). Poznámka k písomke (tNote, stĺpec „poznámka“).
  * Stupnica známok (tGrades). Výsledky v hárku Res_… sú vždy v abecednom poradí (učiteľ na konci) a nový hárok výsledkov má filter.
+ * Od 1.16: otázka s dopisovaním môže mať aj možnosti A–F (v stĺpci Správna je slovo, nie písmeno). Žiaci z hárka Čas ju dostanú
+ * s možnosťami (odpoveď = poradie možnosti v q.mc, správna q.mok), ostatní dopisujú. Či má žiak možnosti, sa zafixuje pri štarte (st.mc).
  */
-const VERSION = '1.15.1';
+const VERSION = '1.16';
 const APP_URL = 'https://samocief.github.io/test/';
 const APP_NAME = 'Písomky';
 
@@ -234,7 +236,11 @@ function gradeAns(q, a) {
     var p = numPts(q, a);
     return p >= 1 ? 'ok' : p > 0 ? 'part' : 'bad';
   }
-  if (q.text) return typeof a === 'string' ? gradeText(q, a) : 'none';
+  if (q.text) {
+    // žiak z hárka Čas vybral možnosť (od 1.16): číslo = poradie možnosti v q.mc
+    if (typeof a === 'number') return q.mc && a >= 0 && a < q.mc.length ? (a === q.mok ? 'ok' : 'bad') : 'none';
+    return typeof a === 'string' ? gradeText(q, a) : 'none';
+  }
   if (typeof a !== 'number') return 'none';
   return a === q.ok ? 'ok' : 'bad';
 }
@@ -406,7 +412,7 @@ function newTeacherKey() {
 function checkQuestions() {
   ensureBaseSheets_();
   const b = readBank_(), ui = SpreadsheetApp.getUi();
-  const lines = b.tests.map(function (x) { return '• ' + x.name + ': ' + x.n + ' otázok' + (x.txt ? ', na dopísanie ' + x.txt : '') + (x.num ? ', číselné ' + x.num : '') + (x.A || x.B ? ' (len A: ' + x.A + ', len B: ' + x.B + ', obe: ' + x.both + ')' : ''); });
+  const lines = b.tests.map(function (x) { return '• ' + x.name + ': ' + x.n + ' otázok' + (x.txt ? ', na dopísanie ' + x.txt + (x.mc ? ' (z toho ' + x.mc + ' s možnosťami pre hárok Čas)' : '') : '') + (x.num ? ', číselné ' + x.num : '') + (x.A || x.B ? ' (len A: ' + x.A + ', len B: ' + x.B + ', obe: ' + x.both + ')' : ''); });
   const errs = b.errors.slice(0, 25).map(function (e) { return '• riadok ' + e.row + ': ' + e.msg; });
   ui.alert('Kontrola otázok', (lines.length ? lines.join('\n') : 'V hárku Otázky zatiaľ nie je žiadna aktívna otázka.') +
     (errs.length ? '\n\nTieto riadky sa do testu nedostanú:\n' + errs.join('\n') + (b.errors.length > 25 ? '\n…' : '') : '\n\nBez chýb.'), ui.ButtonSet.OK);
@@ -539,8 +545,16 @@ function readBank_() {
       if (opts.length < 2) { errors.push({ row: r, msg: 'menej ako dve možnosti (' + name + ')' }); return; }
       const kl = normName(row[cK]).toUpperCase().replace(/\s/g, '');
       if (!kl) { errors.push({ row: r, msg: 'chýba správna odpoveď (' + name + ')' }); return; }
-      if (map[kl] === undefined) { errors.push({ row: r, msg: 'správna odpoveď „' + s_(row[cK]) + '“ nie je medzi možnosťami (' + name + ')' }); return; }
-      item = { k: 'r' + r, row: r, g: g, q: text, opts: opts, ok: map[kl], img: img };
+      if (map[kl] !== undefined) item = { k: 'r' + r, row: r, g: g, q: text, opts: opts, ok: map[kl], img: img };
+      else {
+        // od 1.16: možnosti A–F a v stĺpci Správna slovo = otázka s dopisovaním, žiaci z hárka Čas ju majú s možnosťami.
+        // Správna možnosť je tá, ktorá sa zhoduje s niektorou správnou odpoveďou (bez ohľadu na veľké písmená, diakritiku…).
+        const acc = splitAcc_(row[cK]), keys = acc.map(ansKey);
+        const hit = []; opts.forEach(function (o, j) { if (keys.indexOf(ansKey(o)) >= 0) hit.push(j); });
+        if (!hit.length) { errors.push({ row: r, msg: 'správna odpoveď „' + s_(row[cK]) + '“ nie je medzi možnosťami (' + name + ')' }); return; }
+        if (hit.length > 1) { errors.push({ row: r, msg: 'správnej odpovedi „' + s_(row[cK]) + '“ zodpovedá viac možností: ' + hit.map(function (j) { return LETTERS[j]; }).join(', ') + ' (' + name + ')' }); return; }
+        item = { k: 'r' + r, row: r, g: g, q: text, opts: [], ok: null, text: 1, acc: acc, mc: opts, mok: hit[0], img: img };
+      }
     }
     const key = normName(name);
     if (!tests[key]) { tests[key] = { name: name, qs: [] }; order.push(key); }
@@ -551,6 +565,7 @@ function readBank_() {
     tests: order.map(function (k) {
       const x = tests[k], A = x.qs.filter(function (q) { return q.g === 'A'; }).length, B = x.qs.filter(function (q) { return q.g === 'B'; }).length;
       return { name: x.name, n: x.qs.length, A: A, B: B, both: x.qs.length - A - B, txt: x.qs.filter(function (q) { return q.text; }).length,
+        mc: x.qs.filter(function (q) { return q.mc; }).length,
         num: x.qs.filter(function (q) { return q.num; }).length, qs: x.qs };
     })
   };
@@ -722,18 +737,21 @@ function loadPack_(id) {
   cachePack_(id, parts);
   return JSON.parse(parts.map(function (p) { return p.slice(1); }).join(''));
 }
-// Otázky pre žiaka: bez správnej odpovede.
-function publicQs_(pack, keys) {
+// Otázky pre žiaka: bez správnej odpovede. mc = žiak z hárka Čas: otázky s dopisovaním, ktoré majú aj možnosti, dostane s možnosťami.
+function publicQs_(pack, keys, mc) {
   const out = {};
   keys.forEach(function (k) {
     const q = pack.q[k];
     if (!q) return;
     // číselná: žiak píše do políčka ako pri dopisovaní; neg = správna hodnota je záporná (telefón ukáže klávesnicu s mínusom)
     if (q.num) out[k] = { q: q.q, opts: [], text: 1, num: 1, neg: q.val < 0 ? 1 : 0, img: q.img || '' };
+    else if (q.text && mc && q.mc) out[k] = { q: q.q, opts: q.mc, img: q.img || '' };
     else out[k] = q.text ? { q: q.q, opts: [], text: 1, img: q.img || '' } : { q: q.q, opts: q.opts, img: q.img || '' };
   });
   return out;
 }
+// Či žiak píše otázky s dopisovaním ako možnosti: zafixované pri štarte (st.mc), inak podľa hárka Čas.
+function pupilMc_(st, label) { return st && st.mc !== undefined ? !!st.mc : pupilDys_(label); }
 
 /* ---------- prihlásenia (zámok mena na jedno zariadenie) ---------- */
 function logins_(id) { try { return JSON.parse(props_().getProperty('L1_' + id)) || { p: {}, f: [] }; } catch (e) { return { p: {}, f: [] }; } }
@@ -835,6 +853,7 @@ function cellFor_(q, a, ended) {
   const st = gradeAns(q, a);
   if (st === 'none') return ended ? WHY.ended : WHY.none;
   if (q.num) return numAns_(a) + (st === 'part' ? ' (' + ptsFmt(numPts(q, a)) + ' b)' : MARK[st]);
+  if (q.text && typeof a === 'number') { const o = LETTERS[a] + ') ' + (q.mc ? q.mc[a] : ''); return (o.length > 30 ? o.slice(0, 29) + '…' : o) + MARK[st]; }
   return (q.text ? (a.length > 30 ? a.slice(0, 29) + '…' : a) : LETTERS[a]) + MARK[st];
 }
 // Odpoveď žiaka na číselnú otázku: prečítané číslo, inak napísaný text.
@@ -855,6 +874,10 @@ function noteFor_(q, a) {
     if (st === 'none') return 'Bez odpovede\n' + ok;
     return 'Napísal: ' + a + (numParse(a) === null ? ' (nie je číslo)' : '') + '\nBody: ' + ptsFmt(numPts(q, a)) + '\n' + ok;
   }
+  if (q.text && typeof a === 'number' && q.mc) {
+    const ok = 'Správne: ' + LETTERS[q.mok] + ') ' + q.mc[q.mok];
+    return 'Zvolil (s možnosťami): ' + LETTERS[a] + ') ' + q.mc[a] + (st === 'ok' ? ' ✓' : '\n' + ok);
+  }
   if (q.text) {
     const ok = 'Správne: ' + accText_(q);
     if (st === 'none') return 'Bez odpovede\n' + ok;
@@ -864,11 +887,16 @@ function noteFor_(q, a) {
   if (st === 'none') return 'Bez odpovede\n' + ok;
   return st === 'ok' ? 'Zvolil: ' + optText_(q, a) + ' ✓' : 'Zvolil: ' + optText_(q, a) + '\n' + ok;
 }
+// Možnosti otázky s dopisovaním pre žiakov z hárka Čas (do poznámky k hlavičke).
+function mcText_(q) {
+  if (!q.mc) return '';
+  return '\nŽiaci z hárka Čas s možnosťami:\n' + q.mc.map(function (o, i) { return LETTERS[i] + ') ' + o + (i === q.mok ? '  ✓' : ''); }).join('\n');
+}
 function headNote_(q) {
   if (!q) return '';
   const v = q.void ? '\n\n' + VOID_TEXT[q.void] : '';
   if (q.num) return q.q + '\n\nČíselná. Správne: ' + numText_(q) + v;
-  if (q.text) return q.q + '\n\nNa dopísanie. Správne: ' + accText_(q) + v;
+  if (q.text) return q.q + '\n\nNa dopísanie. Správne: ' + accText_(q) + mcText_(q) + v;
   return q.q + '\n\n' + q.opts.map(function (o, i) { return LETTERS[i] + ') ' + o + (i === q.ok ? '  ✓' : ''); }).join('\n') + v;
 }
 // Body a percentá: body / počet otázok žiaka, za prvý odchod mínus LEAVE_PENALTY (najmenej 0).
@@ -997,8 +1025,9 @@ function cleanAns_(ans, keys, pack) {
       if (s) out[k] = s;
       return;
     }
-    if (q && (q.text || q.num)) return;
-    if (typeof a === 'number' && a >= 0 && a < LETTERS.length && Math.floor(a) === a && (!q || a < q.opts.length)) out[k] = a;
+    if (q && (q.num || (q.text && !q.mc))) return;
+    const n = q ? (q.text ? q.mc.length : q.opts.length) : LETTERS.length;
+    if (typeof a === 'number' && a >= 0 && a < LETTERS.length && Math.floor(a) === a && a < n) out[k] = a;
   });
   return out;
 }
@@ -1045,7 +1074,7 @@ function pupilLogin_(req) {
   // Ak už žiak začal (napr. na inom zariadení pred odomknutím), pokračuje so zvyšným časom a s uloženými odpoveďami.
   const st = starts_(testId)[me.id], prog = progGet_(testId, me.id);
   const total = st && st.tot ? st.tot : pupilTotal_(test, me.label);
-  const out = { ok: true, pid: me.id, name: me.label, group: group, total: total, penalty: LEAVE_PENALTY, shuffle: test.shuffle, keys: keys, qs: publicQs_(pack, keys), begun: !!st,
+  const out = { ok: true, pid: me.id, name: me.label, group: group, total: total, penalty: LEAVE_PENALTY, shuffle: test.shuffle, keys: keys, qs: publicQs_(pack, keys, pupilMc_(st, me.label)), begun: !!st,
     dys: pupilDys_(me.label) ? 1 : 0 };
   if (st) { out.left = leftOf_(st, test); out.ad = st.ad || 0; out.leaves = st.pen || 0; out.lock = st.lk ? 1 : 0; out.end = st.end ? 1 : 0; out.ep = epOf_(st); }
   if (prog) { out.ans = cleanAns_(prog.ans, keys, pack); out.marks = (prog.mk || []).filter(function (k) { return keys.indexOf(k) >= 0; }); }
@@ -1062,7 +1091,8 @@ function pupilBegin_(req) {
     if (e.done) fail_('done');
     const S = starts_(testId);
     // celkový čas žiaka sa zafixuje pri štarte, neskoršia zmena hárka Čas ho už nemení
-    if (!S[pupilId]) { S[pupilId] = { s: Date.now(), pen: 0, tot: pupilTotal_(test, e.n) }; saveStarts_(testId, S); }
+    // aj či má otázky s dopisovaním ako možnosti (mc), aby po odomknutí na inom zariadení dostal tie isté
+    if (!S[pupilId]) { S[pupilId] = { s: Date.now(), pen: 0, tot: pupilTotal_(test, e.n), mc: pupilDys_(e.n) ? 1 : 0 }; saveStarts_(testId, S); }
     else if (resume_(S[pupilId])) saveStarts_(testId, S);
     const st = S[pupilId], total = st.tot || test.total;
     return { ok: true, left: leftOf_(st, test), ad: st.ad || 0, total: total, leaves: st.pen || 0, lock: st.lk ? 1 : 0, ep: epOf_(st) };
@@ -1281,12 +1311,16 @@ function pupilResult_(req) {
     ended: mine.ended, reveal: test.reveal, left: left, dys: pupilDys_(mine.name) ? 1 : 0 };
   if (test.reveal === 'all') {
     out.keys = mine.keys; out.ans = mine.ans; out.qs = {}; out.st = {}; out.pts = {};
+    const mc = pupilMc_(starts_(testId)[pupilId], mine.name);
     mine.keys.forEach(function (k) {
       const q = pack.q[k]; if (!q) return;
       out.pts[k] = ansPts(q, mine.ans[k]);
       if (q.num) { out.qs[k] = { q: q.q, opts: [], text: 1, num: 1, ok: numText_(q), img: q.img || '' }; out.st[k] = gradeAns(q, mine.ans[k]); return; }
-      out.qs[k] = q.text ? { q: q.q, opts: [], text: 1, acc: ansAccepted(q), img: q.img || '' } : { q: q.q, opts: q.opts, img: q.img || '', ok: q.ok };
-      out.st[k] = gradeAns(q, mine.ans[k]);
+      const a = mine.ans[k];
+      // otázka s dopisovaním, ktorú žiak mal s možnosťami (vybral možnosť, alebo neodpovedal a píše s možnosťami)
+      if (q.text && q.mc && (typeof a === 'number' || (a === undefined && mc))) out.qs[k] = { q: q.q, opts: q.mc, img: q.img || '', ok: q.mok };
+      else out.qs[k] = q.text ? { q: q.q, opts: [], text: 1, acc: ansAccepted(q), img: q.img || '' } : { q: q.q, opts: q.opts, img: q.img || '', ok: q.ok };
+      out.st[k] = gradeAns(q, a);
     });
     // anulované otázky: žiak vidí, že za ňu má plný bod, alebo že sa nepočíta
     mine.keys.forEach(function (k) { const q = pack.q[k]; if (q && q.void && out.qs[k]) out.qs[k].void = q.void; });
@@ -1400,15 +1434,17 @@ function pupilSheetHtml_(test, pack, r) {
       html += '</div>';
       return;
     }
-    if (q.text) {
+    // otázka s dopisovaním, pri ktorej žiak (z hárka Čas) vybral možnosť: ako otázka s možnosťami
+    const opts = q.text ? (typeof a === 'number' && q.mc ? q.mc : null) : q.opts, okI = q.text ? q.mok : q.ok;
+    if (q.text && !opts) {
       if (st !== 'none') html += '<div class="o ' + (st === 'ok' ? 'right' : st === 'bad' ? 'wrong' : '') + '">Odpoveď žiaka: ' + h_(a) + (st === 'ok' ? ' ✓' : st === 'review' ? ' (na kontrolu)' : ' ✗') + '</div>';
       if (st !== 'ok') html += '<div class="o right">Správne: ' + h_(accText_(q)) + '</div>';
       html += '</div>';
       return;
     }
-    q.opts.forEach(function (o, j) {
-      const cls = j === q.ok ? 'right' : j === a ? 'wrong' : '';
-      const mark = j === q.ok && j === a ? ' ✓ (odpoveď žiaka)' : j === q.ok ? ' ✓ správna' : j === a ? ' ✗ (odpoveď žiaka)' : '';
+    opts.forEach(function (o, j) {
+      const cls = j === okI ? 'right' : j === a ? 'wrong' : '';
+      const mark = j === okI && j === a ? ' ✓ (odpoveď žiaka)' : j === okI ? ' ✓ správna' : j === a ? ' ✗ (odpoveď žiaka)' : '';
       html += '<div class="o ' + cls + '">' + LETTERS[j] + ') ' + h_(o) + mark + '</div>';
     });
     html += '</div>';
@@ -1512,7 +1548,8 @@ function tCreateTest_(req) {
   bank.qs.forEach(function (q) {
     if (keysA.indexOf(q.k) < 0 && keysB.indexOf(q.k) < 0) return;
     if (q.num) { pack.q[q.k] = { q: q.q, opts: [], ok: null, num: 1, val: q.val, full: q.full, tol: q.tol, fullP: q.fullP, tolP: q.tolP, img: q.img, g: q.g, row: q.row }; return; }
-    pack.q[q.k] = q.text ? { q: q.q, opts: [], ok: null, text: 1, acc: q.acc, add: [], rej: [], img: q.img, g: q.g, row: q.row } : { q: q.q, opts: q.opts, ok: q.ok, img: q.img, g: q.g, row: q.row }; });
+    if (q.text) { pack.q[q.k] = { q: q.q, opts: [], ok: null, text: 1, acc: q.acc, add: [], rej: [], img: q.img, g: q.g, row: q.row }; if (q.mc) { pack.q[q.k].mc = q.mc; pack.q[q.k].mok = q.mok; } return; }
+    pack.q[q.k] = { q: q.q, opts: q.opts, ok: q.ok, img: q.img, g: q.g, row: q.row }; });
   return newTest_({ id: name, cls: cls, bank: bank.name, total: cfg.total, state: cfg.state, keysA: keysA, keysB: keysB, groups: groups,
     only: groups ? '' : cfg.only, shuffle: cfg.shuffle !== false, reveal: cfg.reveal, alt: groups && alt, pupils: [], src: '' }, pack);
 }
@@ -1992,6 +2029,13 @@ function tRecalc_(req) {
         if (key(b.acc) !== key(q.acc)) { what.push('správne: ' + q.acc.join('; ') + ' → ' + b.acc.join('; ')); q.acc = b.acc.slice(); }
         // uznané v aplikácii, ktoré už sú v stĺpci Správna, netreba držať dvakrát
         q.add = (q.add || []).filter(function (x) { return !b.acc.some(function (y) { return ansKey(y) === ansKey(x); }); });
+        // možnosti pre žiakov z hárka Čas: odpovede sú uložené ako poradie možnosti, preto sa počet meniť nesmie
+        if (b.mc && q.mc && b.mc.length === q.mc.length) {
+          if (b.mok !== q.mok) { what.push('správna možnosť ' + LETTERS[q.mok] + ' → ' + LETTERS[b.mok]); q.mok = b.mok; }
+          if (b.mc.join('\n') !== q.mc.join('\n')) { what.push('znenie možností'); q.mc = b.mc.slice(); }
+        } else if (b.mc && !q.mc) { what.push('pribudli možnosti pre žiakov z hárka Čas'); q.mc = b.mc.slice(); q.mok = b.mok; }
+        else if (q.mc && !b.mc) what.push('možnosti pre žiakov z hárka Čas ostávajú (v hárku Otázky už nie sú)');
+        else if (q.mc && b.mc.length !== q.mc.length) what.push('možnosti pre žiakov z hárka Čas ostávajú (v hárku Otázky je iný počet)');
       } else if (b.val !== q.val || b.full !== q.full || b.tol !== q.tol) {
         what.push('správne: ' + numText_(q) + ' → ' + numText_(b));
         q.val = b.val; q.full = b.full; q.tol = b.tol; q.fullP = b.fullP; q.tolP = b.tolP;

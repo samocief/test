@@ -1,5 +1,5 @@
 /* Písomky: spoločné pomôcky (texty v jazykoch, spojenie so skriptom tabuľky, drobnosti pre stránku). */
-var APP = { version: '1.15' };
+var APP = { version: '1.16' };
 
 /* ---------- stránka ---------- */
 function $(id) { return document.getElementById(id); }
@@ -239,7 +239,11 @@ function gradeAns(q, a) {
     var p = numPts(q, a);
     return p >= 1 ? 'ok' : p > 0 ? 'part' : 'bad';
   }
-  if (q.text) return typeof a === 'string' ? gradeText(q, a) : 'none';
+  if (q.text) {
+    // žiak z hárka Čas vybral možnosť (od 1.16): číslo = poradie možnosti v q.mc
+    if (typeof a === 'number') return q.mc && a >= 0 && a < q.mc.length ? (a === q.mok ? 'ok' : 'bad') : 'none';
+    return typeof a === 'string' ? gradeText(q, a) : 'none';
+  }
   if (typeof a !== 'number') return 'none';
   return a === q.ok ? 'ok' : 'bad';
 }
