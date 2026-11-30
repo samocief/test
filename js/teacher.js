@@ -171,10 +171,15 @@ function tListToggle(open) {
   if (open) tPreview();
 }
 function qItem(q, noTag) {
-  var opts = q.num ? [el('li', { class: 'ok', text: '# ' + numText(q) })] : q.text ? [el('li', { class: 'ok', text: '✎ ' + (q.acc || []).join('; ') })]
+  var opts = q.num ? [el('li', { class: 'ok', text: '# ' + numText(q) })] : q.text ? [el('li', { class: 'ok', text: '✎ ' + (q.acc || []).join('; ') })].concat(mcItems(q))
     : q.opts.map(function (o, i) { return el('li', { class: i === q.ok ? 'ok' : '', text: LETTERS[i] + ') ' + o }); });
   return el('li', {}, [q.q, q.g && !noTag ? el('span', { class: 'badge g', text: q.g }) : null, q.num ? el('span', { class: 'badge g', text: t('t.num_badge') }) : q.text ? el('span', { class: 'badge g', text: t('t.text_badge') }) : null,
     q.img ? el('span', { class: 'small muted', text: ' 🖼' }) : null, el('ul', { class: 'opts2' }, opts)]);
+}
+// Otázka s dopisovaním, ktorú žiaci z hárka Čas majú s možnosťami: možnosti pod správnymi odpoveďami.
+function mcItems(q) {
+  if (!q.mc) return [];
+  return [el('li', { class: 'small muted', text: t('t.mc_line') })].concat(q.mc.map(function (o, i) { return el('li', { class: i === q.mok ? 'ok' : '', text: LETTERS[i] + ') ' + o }); }));
 }
 function tPreview() {
   var box = $('list-box'), b = bankTest(), plan = tPlan();
@@ -319,13 +324,16 @@ function tPrintBox(open) {
     box.appendChild(el('label', { class: 'chip' }, [inp, ' ' + o[1]]));
   });
 }
+// Možnosti otázky na papieri: pri úprave pre dyslexiu aj otázka s dopisovaním, ktorá má možnosti pre žiakov z hárka Čas.
+function paperOpts(q, dys) { return q.opts && q.opts.length ? { opts: q.opts, ok: q.ok } : dys && q.text && q.mc ? { opts: q.mc, ok: q.mok } : null; }
 function paperQ(q, key, dys) {
   var kids = [el('div', { class: 'pq-q', text: q.q + (key && q.void ? '  (' + t('t.void_badge_' + q.void) + ')' : '') })];
   if (q.img) kids.push(el('img', { class: 'pq-img', src: q.img, alt: '', onerror: function () { this.remove(); } }));
-  if (q.opts && q.opts.length) {
-    var short = !dys && q.opts.every(function (o) { return String(o).length <= 28; });
-    kids.push(el('ol', { class: 'pq-opts' + (short ? ' two' : '') }, q.opts.map(function (o, i) {
-      var ok = key && i === q.ok;
+  var po = paperOpts(q, dys);
+  if (po) {
+    var short = !dys && po.opts.every(function (o) { return String(o).length <= 28; });
+    kids.push(el('ol', { class: 'pq-opts' + (short ? ' two' : '') }, po.opts.map(function (o, i) {
+      var ok = key && i === po.ok;
       return el('li', { class: ok ? 'pk' : '' }, [el('span', { class: 'lt', text: LETTERS[i] }), el('span', { text: o + (ok ? '  ✓' : '') })]);
     })));
   } else kids.push(el('div', { class: 'pq-line' + (q.num ? ' num' : '') }, key ? [el('span', { text: q.num ? numText(q) : (q.acc || []).join('; ') })] : []));
@@ -345,8 +353,8 @@ function paperRender(title, sets, dys, key, msgId) {
     var g = set.g, qs = set.qs;
     var head = [title, g !== 'all' ? t('t.pp_group', { g: g }) : '', key ? t('t.pp_key') : ''].filter(Boolean).join(' · ');
     var rules = [];
-    if (qs.some(function (q) { return q.opts && q.opts.length; })) rules.push(t('t.pp_rule_pick'));
-    if (qs.some(function (q) { return !(q.opts && q.opts.length); })) rules.push(t('t.pp_rule_line'));
+    if (qs.some(function (q) { return paperOpts(q, dys); })) rules.push(t('t.pp_rule_pick'));
+    if (qs.some(function (q) { return !paperOpts(q, dys); })) rules.push(t('t.pp_rule_line'));
     var field = function (label, cls) { return el('div', { class: 'pp-f ' + (cls || '') }, [el('span', { text: label }), el('i')]); };
     var pts = qs.filter(function (q) { return !voidSkip(q); }).length;
     box.appendChild(el('section', { class: 'pp' }, [
@@ -778,14 +786,16 @@ function textItem(k, q) {
     if (st === 'none') { none++; return; }
     if (st === 'ok') ok++;
     if (st === 'review') rev++;
-    var key = ansKey(a), g = groups[key] = groups[key] || { key: key, n: 0, forms: {}, st: st };
+    // žiak z hárka Čas vybral možnosť: samostatný riadok „B) Dunaj“ (bez uznávania)
+    var key = typeof a === 'number' ? '#' + a : ansKey(a), g = groups[key] = groups[key] || { key: key, n: 0, forms: {}, st: st, pick: typeof a === 'number' };
+    if (g.pick) a = LETTERS[a] + ') ' + ((q.mc || [])[a] || '') + ' ' + t('t.mc_pick');
     g.n++; g.forms[a] = (g.forms[a] || 0) + 1;
   });
   var order = { review: 0, bad: 1, ok: 2 }, list = Object.keys(groups).map(function (key) {
     var g = groups[key], forms = Object.keys(g.forms).sort(function (a, b) { return g.forms[b] - g.forms[a]; });
     g.raw = forms[0]; g.more = forms.slice(1);
-    g.added = (q.add || []).some(function (x) { return ansKey(x) === key; });
-    g.rejected = (q.rej || []).indexOf(key) >= 0;
+    g.added = !g.pick && (q.add || []).some(function (x) { return ansKey(x) === key; });
+    g.rejected = !g.pick && (q.rej || []).indexOf(key) >= 0;
     return g;
   }).sort(function (a, b) { return order[a.st] - order[b.st] || b.n - a.n; });
   return { k: k, q: q, n: n, ok: ok, none: none, rev: rev, list: list, p: n ? ok / n : null };
@@ -795,7 +805,8 @@ function textCard(it) {
   var act = function (g, op, label, cls) { return el('button', { type: 'button', class: 'mini' + (cls ? ' ' + cls : ''), text: label, onclick: function () { tTextAns(it, g, op, this); } }); };
   var rows = it.list.map(function (g) {
     var icon = g.st === 'ok' ? '✓' : g.st === 'review' ? '?' : '✗', btns = [];
-    if (g.st === 'review') { btns.push(act(g, 'accept', t('t.acc_yes'), 'primary')); btns.push(act(g, 'reject', t('t.acc_no'))); }
+    if (g.pick) { /* vybraná možnosť: nič na uznanie */ }
+    else if (g.st === 'review') { btns.push(act(g, 'accept', t('t.acc_yes'), 'primary')); btns.push(act(g, 'reject', t('t.acc_no'))); }
     else if (g.st === 'bad') { btns.push(g.rejected ? act(g, 'reset', t('t.acc_undo')) : null); btns.push(act(g, 'accept', t('t.acc_yes'))); }
     else if (g.added) btns.push(act(g, 'reset', t('t.acc_undo')));
     var label = g.raw + (g.more.length ? ' (' + t('t.acc_forms', { forms: g.more.slice(0, 3).join(', ') + (g.more.length > 3 ? ', …' : '') }) + ')' : '');
@@ -807,6 +818,7 @@ function textCard(it) {
   return el('div', { class: 'qs' + (it.rev ? ' hasrev' : '') }, [
     el('div', { class: 'top row' }, [el('div', { class: 'qq' }, [el('small', { text: qTag(it.k) }), q.q, el('span', { class: 'badge g', text: t('t.text_badge') }), voidCtl(it)]), el('div', { class: 'pc', text: it.p === null ? '–' : fmtPct(it.p) })]),
     el('div', { class: 'small muted' }, [t('t.qs_count', { n: it.n }), ' · ', t('t.acc_list'), ' ', el('b', { class: 'ok', text: ansAccepted(q).join('; ') })]
+      .concat(q.mc ? [' · ', t('t.mc_short'), ' ', el('b', { class: 'ok', text: LETTERS[q.mok] + ') ' + q.mc[q.mok] })] : [])
       .concat(it.rev ? [' · ', el('b', { class: 'bad', text: t('t.rev_n', { n: it.rev }) })] : [])),
     el('div', { class: 'dist' }, rows)]);
 }

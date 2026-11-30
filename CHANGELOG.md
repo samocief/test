@@ -1,5 +1,19 @@
 # Zmeny
 
+## 1.16 (2026-11-30) – treba vymeniť skript tabuľky
+
+- **Otázky s dopisovaním ako možnosti pre žiakov z hárka Čas.** Ak má otázka vyplnené možnosti A–F a v stĺpci Správna je
+  odpoveď slovom (napr. `Váh`, aj viac oddelených `;`), žiaci z hárka Čas ju majú s možnosťami A–F, ostatní ju dopisujú.
+  Správna možnosť je tá, ktorá sa zhoduje so správnou odpoveďou (bez ohľadu na veľké písmená a diakritiku). Kontrola otázok
+  ohlási, ak sa nezhoduje žiadna alebo viac možností. Písmeno v stĺpci Správna = obyčajná otázka s možnosťami ako doteraz.
+  - Či má žiak možnosti, sa zafixuje pri Začať (po odomknutí na inom zariadení dostane tie isté). Platí aj pre „Učiteľ“ v hárku Čas a pre náhľad ako žiak (dyslexia).
+  - Hodnotí sa podľa toho, čo žiak urobil: vybraná možnosť správne / nesprávne, napísaná odpoveď ako doteraz (aj na kontrolu).
+  - Hárok výsledkov: v bunke „B) Dunaj ✗“, v poznámke „Zvolil (s možnosťami)“, v poznámke hlavičky aj možnosti. PDF žiaka ukáže možnosti.
+  - Záložka Otázky: vybrané možnosti sú samostatné riadky „(vybral z možností)“ bez uznávania; pri otázke je správna možnosť.
+  - Žiak po uzavretí vidí otázku tak, ako ju písal (s možnosťami alebo s dopisovaním).
+  - Tlač s úpravou pre dyslexiu ukáže pri týchto otázkach možnosti, bez nej čiaru na dopísanie.
+  - Prepočítať body prevezme zmenu správnej možnosti a znenia možností (počet možností sa meniť nesmie, odpovede sú uložené ako poradie).
+
 ## 1.15.2 (2026-11-25) – skript netreba meniť
 
 - **Zoznam písomiek: kratší riadok.** Pri kópii / náhradnom termíne sa v zozname už nepíše „z písomky …“ (zdroj ostáva

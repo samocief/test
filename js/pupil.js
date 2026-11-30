@@ -667,11 +667,12 @@ function previewStart() {
   var left = function () { return PV.start ? PV.start + D.total * 60000 - Date.now() : D.total * 60000; };
   var keysFor = function (g) { return D.groups ? (g === 'B' ? D.keysB : D.keysA) : D.keys; };
   var who = function (p) { var x = String(p || '').split('|'); return { g: D.groups ? (x[0] === 'B' ? 'B' : 'A') : '', dys: x[1] === 'dys' ? 1 : 0 }; };
-  var pub = function (keys) {
+  // dys: žiak z hárka Čas dostane otázky s dopisovaním, ktoré majú aj možnosti, s možnosťami (ako publicQs_ v Code.gs)
+  var pub = function (keys, dys) {
     var out = {};
     keys.forEach(function (k) {
       var q = D.pack.q[k]; if (!q) return;
-      out[k] = q.num ? { q: q.q, opts: [], text: 1, num: 1, neg: q.val < 0 ? 1 : 0, img: q.img || '' } : q.text ? { q: q.q, opts: [], text: 1, img: q.img || '' } : { q: q.q, opts: q.opts, img: q.img || '' };
+      out[k] = q.text && dys && q.mc ? { q: q.q, opts: q.mc, img: q.img || '' } : q.num ? { q: q.q, opts: [], text: 1, num: 1, neg: q.val < 0 ? 1 : 0, img: q.img || '' } : q.text ? { q: q.q, opts: [], text: 1, img: q.img || '' } : { q: q.q, opts: q.opts, img: q.img || '' };
     });
     return out;
   };
@@ -685,7 +686,7 @@ function previewStart() {
     },
     pupilLogin: function (d) {
       var w = who(d.p), keys = keysFor(w.g); PV.who = d.p;
-      return { ok: true, pid: d.p, name: t('p.preview_pupil'), group: w.g, total: D.total, penalty: D.penalty, shuffle: D.shuffle, keys: keys, qs: pub(keys), begun: !!PV.start, left: left(), dys: w.dys };
+      return { ok: true, pid: d.p, name: t('p.preview_pupil'), group: w.g, total: D.total, penalty: D.penalty, shuffle: D.shuffle, keys: keys, qs: pub(keys, w.dys), begun: !!PV.start, left: left(), dys: w.dys };
     },
     pupilBegin: function () { if (!PV.start) PV.start = Date.now(); return { ok: true, left: left(), ad: 0, total: D.total, leaves: 0, lock: 0, ep: 0 }; },
     pupilSave: function () { return { ok: true, left: left(), ad: 0 }; },
@@ -701,7 +702,8 @@ function previewStart() {
       keys.forEach(function (k) {
         var q = D.pack.q[k]; if (!q) return;
         out.pts[k] = ansPts(q, ans[k]); out.st[k] = gradeAns(q, ans[k]);
-        out.qs[k] = q.num ? { q: q.q, opts: [], text: 1, num: 1, ok: numText(q), img: q.img || '' } : q.text ? { q: q.q, opts: [], text: 1, acc: ansAccepted(q), img: q.img || '' } : { q: q.q, opts: q.opts, img: q.img || '', ok: q.ok };
+        out.qs[k] = q.text && q.mc && (typeof ans[k] === 'number' || (ans[k] === undefined && w.dys)) ? { q: q.q, opts: q.mc, img: q.img || '', ok: q.mok }
+          : q.num ? { q: q.q, opts: [], text: 1, num: 1, ok: numText(q), img: q.img || '' } : q.text ? { q: q.q, opts: [], text: 1, acc: ansAccepted(q), img: q.img || '' } : { q: q.q, opts: q.opts, img: q.img || '', ok: q.ok };
         if (q.void) out.qs[k].void = q.void;
       });
       return Object.assign(out, { name: t('p.preview_pupil'), cls: D.cls, title: D.title, sent: '', group: w.g, ok: ok, n: counted.length, pct: counted.length ? ok / counted.length : 0,

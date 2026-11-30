@@ -13,7 +13,7 @@ Ak písomka nestačí na čas, učiteľ v prehľade pridá žiakovi (alebo všet
 
 | Hárok | Kto ho píše | Obsah |
 |---|---|---|
-| **Otázky** | učiteľ | Test, Skupina (A/B/prázdne = obe), Otázka, A–F (aspoň dve, pri dopisovaní prázdne), Správna (písmeno, odpovede oddelené `;` alebo číslo s odchýlkou `~`), Obrázok (odkaz), Aktívna |
+| **Otázky** | učiteľ | Test, Skupina (A/B/prázdne = obe), Otázka, A–F (aspoň dve, pri dopisovaní prázdne alebo možnosti pre žiakov z hárka Čas), Správna (písmeno, odpovede oddelené `;` alebo číslo s odchýlkou `~`), Obrázok (odkaz), Aktívna |
 | **Žiaci** | učiteľ | zasadací poriadok skopírovaný z Excelu: Trieda, Rad, A, B, A, B … (alebo zoznam: Trieda, Meno, Skupina, Aktívny) |
 | **Čas** | učiteľ | Meno, Čas: žiaci, ktorí majú na písomku viac času (prázdny Čas = +50 %, inak napr. `25 %` alebo `5 min`) |
 | Testy, Res_…, _balíky | skript | spustené písomky (aj poznámka, náhradný termín: žiaci a zdroj), výsledky podľa abecedy s filtrom (písmeno alebo napísaná odpoveď, ✓ / ✗ / ? na kontrolu, ⊘ anulovaná), snímka otázok |
@@ -46,6 +46,12 @@ Ak písomka nestačí na čas, učiteľ v prehľade pridá žiakovi (alebo všet
 - **Otázka s dopisovaním:** A–F prázdne, v stĺpci Správna jedna alebo viac správnych odpovedí oddelených bodkočiarkou (`Dunaj; Danube`).
   Na veľkých písmenách, diakritike, interpunkcii a medzerách nezáleží. Odpoveď s preklepom je „na kontrolu“ (0 bodov, kým ju učiteľ
   v záložke Otázky neuzná). Uznaná sa pripíše do stĺpca Správna a výsledky sa prepočítajú.
+- **Otázka s dopisovaním aj s možnosťami** (od verzie skriptu 1.16): vyplň A–F a do stĺpca Správna napíš správnu odpoveď slovom
+  (nie písmeno), napr. možnosti `Váh | Dunaj | Hron | Morava`, Správna `Váh`. Žiaci z hárka Čas dostanú otázku s možnosťami, ostatní
+  odpoveď dopisujú. Správna možnosť je tá, ktorá sa zhoduje s niektorou odpoveďou v stĺpci Správna (veľké písmená ani diakritika nevadia);
+  musí to byť práve jedna. Ak je v stĺpci Správna písmeno, je to obyčajná otázka s možnosťami pre všetkých. Či má žiak možnosti,
+  sa zafixuje, keď ťukne na Začať. Vo výsledkoch je pri vybranej možnosti „B) Dunaj ✗“, v záložke Otázky „(vybral z možností)“.
+  Tlač s úpravou pre dyslexiu ukáže pri týchto otázkach možnosti.
 - **Číselná otázka:** A–F prázdne, v stĺpci Správna číslo, voliteľne s odchýlkou: `1989` presne, `1989~5` ±5, `750000000~20%` ±20 %,
   `750000000~5%~20%` do ±5 % plné body, potom lineárne menej až po 0 pri ±20 %. Body za otázku na stotiny (celé percentá).
 
