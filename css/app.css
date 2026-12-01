@@ -24,7 +24,7 @@ h2{font-size:1.2rem;font-weight:800;margin:0}
 h3{font-size:1rem;font-weight:800;margin:0}
 p{margin:0}
 .muted{color:var(--muted)} .small{font-size:.9rem}
-.ok{color:var(--ok);font-weight:600} .bad{color:var(--warn);font-weight:600}
+.ok{color:var(--ok);font-weight:600} .bad{color:var(--warn);font-weight:600} p.warn,ul.warn{color:var(--warn)}
 .alert{background:var(--warn-bg);color:var(--warn);font-weight:700;border:2px solid var(--warn);border-radius:10px;padding:12px 14px}
 .note{background:var(--ok-bg);border-radius:10px;padding:12px 14px}
 .panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px;display:flex;flex-direction:column;gap:14px}
@@ -240,6 +240,9 @@ footer.copy{justify-content:center}
   #print-sheet.paper li.pk .lt{background:#000;color:#fff;border-width:2px;-webkit-print-color-adjust:exact;print-color-adjust:exact}
   #print-sheet.paper .pq-line{border-bottom:1px solid #000;height:9mm;max-width:120mm;display:flex;align-items:flex-end;padding-bottom:1mm;font-weight:700}
   #print-sheet.paper .pq-line.num{max-width:70mm}
+  /* dlhšia odpoveď (najmenšia dĺžka v stĺpci Extra): tri riadky na písanie, v kľúči text */
+  #print-sheet.paper .pq-lines i{display:block;border-bottom:1px solid #000;height:9mm}
+  #print-sheet.paper .pq-lines span{font-weight:700}
   /* úprava pre dyslexiu: o niečo väčšie písmo, riadkovanie a medzery, viac miesta na písanie */
   #print-sheet.paper.dys{font-size:13pt;line-height:1.5;letter-spacing:.015em;word-spacing:.08em}
   #print-sheet.paper.dys h1{font-size:17pt}
@@ -253,6 +256,7 @@ footer.copy{justify-content:center}
   #print-sheet.paper.dys .pq-img{max-height:65mm}
   #print-sheet.paper.dys .pq-line{height:11mm;max-width:130mm}
   #print-sheet.paper.dys .pq-line.num{max-width:80mm}
+  #print-sheet.paper.dys .pq-lines i{height:11mm}
 }
 
 /* písomka: otázka s možnosťami namiesto mapy */
@@ -339,6 +343,11 @@ body.zooming{overflow:hidden}
 /* otázka s dopisovaním */
 .tans input{font-size:1.2rem;min-height:56px;border-width:2px;background:var(--panel)}
 .tans input:focus{border-color:var(--accent)}
+/* dlhšia odpoveď (najmenšia dĺžka v stĺpci Extra): viacriadkové políčko s počítadlom znakov */
+.tans textarea{font-size:1.15rem;line-height:1.45;min-height:7.5em;border-width:2px;background:var(--panel)}
+.tans textarea:focus{border-color:var(--accent);outline:none}
+.ncnt{margin-top:6px;font-size:.95rem;color:var(--muted)}
+.ncnt.ok{color:var(--ok);font-weight:700}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 .rq.rev{border-left-color:#c58a00}
 .rq li.rev{background:#fbefd0;color:#8a5a00;font-weight:700}
@@ -389,6 +398,8 @@ body.dys .opts{gap:14px}
 body.dys .opt{font-size:1.25rem;line-height:1.55;letter-spacing:.02em;word-spacing:.1em;padding:14px 16px;min-height:68px}
 body.dys .opt .lt{width:40px;height:40px}
 body.dys .tans input{font-size:1.35rem;min-height:62px;letter-spacing:.02em}
+body.dys .tans textarea{font-size:1.3rem;line-height:1.6;letter-spacing:.02em}
+body.dys .ncnt{font-size:1.1rem}
 body.dys .rules{gap:10px}
 body.dys .rq{gap:10px}
 body.dys .rq .qq{font-size:1.15rem;line-height:1.55;font-weight:700}
