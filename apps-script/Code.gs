@@ -55,15 +55,22 @@
  * Stupnica známok (tGrades). Výsledky v hárku Res_… sú vždy v abecednom poradí (učiteľ na konci) a nový hárok výsledkov má filter.
  * Od 1.16: otázka s dopisovaním môže mať aj možnosti A–F (v stĺpci Správna je slovo, nie písmeno). Žiaci z hárka Čas ju dostanú
  * s možnosťami (odpoveď = poradie možnosti v q.mc, správna q.mok), ostatní dopisujú. Či má žiak možnosti, sa zafixuje pri štarte (st.mc).
+ * Od 1.17: úľava. Otázka označená v hárku Otázky stĺpcom „Ú“ (v balíku q.rel) sa žiakovi z hárka Čas (ak v stĺpci „Anul.“ nemá „nie“)
+ * nezapočíta, ak mu to pomôže (relDrop: vynechajú sa označené otázky s bodmi pod jeho priemerom). Píše ich ako ostatní.
+ * Počíta sa vždy znova z dát (odovzdanie, uzavretie písomky, prepočítanie), zmena hárka Čas sa prejaví po uzavretí alebo Prepočítať body.
  */
-const VERSION = '1.16';
+const VERSION = '1.17';
 const APP_URL = 'https://samocief.github.io/test/';
 const APP_NAME = 'Písomky';
 
 const SH = { questions: ['Otázky', 'Otazky', 'Questions'], pupils: ['Žiaci', 'Ziaci', 'Pupils', 'Students'], extra: ['Čas', 'Cas', 'Time'], tests: 'Testy', packs: '_balíky', archive: 'Archív' };
 const LETTERS = ['A', 'B', 'C', 'D', 'E', 'F'];
-const Q_HEAD = ['Test', 'Skupina', 'Otázka', 'A', 'B', 'C', 'D', 'E', 'F', 'Správna', 'Obrázok', 'Aktívna'];
-const EXTRA_HEAD = ['Meno', 'Čas'];   // hárok má nenápadný názov, aby žiaci pri pohľade na tabuľku nič nepostrehli
+const Q_HEAD = ['Test', 'Skupina', 'Otázka', 'A', 'B', 'C', 'D', 'E', 'F', 'Správna', 'Obrázok', 'Aktívna', 'Ú'];
+const EXTRA_HEAD = ['Meno', 'Čas', 'Anul.'];   // hárok má nenápadný názov, aby žiaci pri pohľade na tabuľku nič nepostrehli
+const REL_NOTE_Q = 'Ú = úľava: žiakom z hárka Čas sa otázka nezapočíta, ak ju nemajú správne (a ak im to pomôže). Zaškrtni alebo napíš x.';
+const REL_NOTE_X = 'Úľava: anulovať otázky označené v hárku Otázky stĺpcom Ú. Ak je stĺpec celý prázdny, platí pre všetkých z hárka Čas. Ak má niekto 1 (alebo áno, x), len pre označených. 0 alebo nie = nie.';
+const REL_MARK = ' ⊘';                                   // v bunke výsledkov: otázka sa žiakovi nezapočítala (úľava)
+const REL_NOTE = '\nNezapočítava sa (úľava Ú, hárok Čas)';
 const EXTRA_PCT = 0.5;               // žiak z hárka Čas bez vlastnej hodnoty: +50 % celkového času testu
 const PUPIL_HEAD = ['Trieda', 'Rad', 'A', 'B', 'A', 'B', 'A', 'B', 'A', 'B'];   // nový hárok Žiaci: zasadací poriadok
 const TEST_HEAD = ['id testu', 'vytvorený', 'trieda', 'test z banky', 'názov', 'stav', 'celkový čas (min)', 'počet otázok', 'skupiny',
@@ -245,6 +252,17 @@ function gradeAns(q, a) {
   return a === q.ok ? 'ok' : 'bad';
 }
 function voidSkip(q) { return !!(q && q.void === 'skip'); }
+// Úľava (Ú, od 1.17; rovnaký kód je v js/core.js): žiakovi z hárka Čas sa otázky označené stĺpcom Ú nezapočítajú, ak mu to pomôže.
+// Vynechajú sa (od najhoršej) tie, ktorých body sú pod jeho priemerom, takže percentá sú čo najvyššie; správna sa nikdy nevynechá
+// a aspoň jedna otázka sa počíta vždy. keys: započítavané otázky (bez anulovaných), pts: {kľúč: body}. Vráti vynechané kľúče.
+function relDrop(pack, keys, pts) {
+  var sum = 0, n = keys.length, out = [];
+  keys.forEach(function (k) { sum += pts[k]; });
+  keys.filter(function (k) { var q = pack.q[k]; return q && q.rel && !q.void && pts[k] < 1; })
+    .sort(function (a, b) { return pts[a] - pts[b]; })
+    .forEach(function (k) { if (n > 1 && pts[k] < sum / n - 1e-9) { sum -= pts[k]; n--; out.push(k); } });
+  return out;
+}
 function yes_(v) { const n = normName(v); return !(n === 'nie' || n === 'no' || n === 'false' || n === '0' || n === 'n'); }
 function fail_(code, msg) { throw new Error('E:' + code + (msg ? '|' + msg : '')); }
 function props_() { return PropertiesService.getScriptProperties(); }
@@ -300,23 +318,41 @@ function ensureBaseSheets_() {
     const sh = ensureSheet_(SH.extra[0], EXTRA_HEAD);
     sh.getRange(1, 1).setNote('Mená ako v hárku Žiaci (poradie mena a priezviska nevadí).');
     sh.getRange(1, 2).setNote('Prázdne = +' + Math.round(EXTRA_PCT * 100) + ' %. Inak napr. „25 %“ alebo „5 min“.');
+    sh.getRange(1, 3).setNote(REL_NOTE_X);
+  } else {
+    // od 1.17: stĺpec Anul. v hárku Čas s hlavičkou Meno | Čas
+    try {
+      const sh = sheetByNames_(SH.extra);
+      if (sh.getMaxColumns() < 3) sh.insertColumnsAfter(sh.getMaxColumns(), 3 - sh.getMaxColumns());
+      const h = sh.getRange(1, 1, 1, 3).getValues()[0];
+      if (normName(h[0]) === 'meno' && s_(h[2]) === '') sh.getRange(1, 3).setValue(EXTRA_HEAD[2]).setFontWeight('bold').setBackground('#d9d9d9').setNote(REL_NOTE_X);
+    } catch (e) { /* nevadí */ }
   }
 }
 // Hárok Čas: v prvom stĺpci mená (ako v hárku Žiaci, poradie slov nevadí), v druhom voliteľne koľko navyše („25 %“, „5 min“, prázdne = EXTRA_PCT).
-// Hlavička nie je povinná. Výsledok: {kľúč mena: {pct} alebo {min}}.
+// Tretí stĺpec (Anul.): komu sa otázky s úľavou (Ú) nezapočítavajú. Celý prázdny = všetkým z hárka Čas; ak má niekto „1“ / áno / x,
+// len označeným; „nie“ / 0 = nie. Hlavička nie je povinná.
+// Výsledok: {kľúč mena: {pct} alebo {min}, rel: true/false}.
 function extraKey_(label) { return normName(label).split(' ').filter(String).sort().join(' '); }
 function readExtra_() {
   const sh = sheetByNames_(SH.extra), out = {};
+  let anyRel = false;
   if (!sh || sh.getLastRow() < 1) return out;
-  sh.getRange(1, 1, sh.getLastRow(), Math.min(2, Math.max(1, sh.getLastColumn()))).getValues().forEach(function (r) {
+  sh.getRange(1, 1, sh.getLastRow(), Math.min(3, Math.max(1, sh.getLastColumn()))).getValues().forEach(function (r) {
     const k = extraKey_(r[0]);
     if (!k || k === 'meno' || k === 'name' || k === 'ziak') return;
+    // úľava: „nie“ / 0 = nie, „1“ / áno / x = áno, prázdne = áno, ak nikto v hárku nemá áno (inak len označení)
+    const rv = r.length < 3 ? '' : r[2], blank = rv !== false && rv !== true && s_(rv) === '';
+    const rel = blank ? null : rv === true || (rv !== false && yes_(rv));
+    if (rel === true) anyRel = true;
     const v = s_(r[1]), n = num_(v.replace(/[^\d,.]/g, ''));
     if (n === null || n <= 0) out[k] = { pct: EXTRA_PCT };
     else if (/%/.test(v)) out[k] = { pct: n / 100 };
     else if (typeof r[1] === 'number' && n < 1) out[k] = { pct: n };   // bunka vo formáte percent (0,25)
     else out[k] = { min: n };
+    out[k].rel = rel;
   });
+  Object.keys(out).forEach(function (k) { if (out[k].rel === null) out[k].rel = !anyRel; });
   return out;
 }
 // Celkový čas žiaka v minútach: čas testu, žiakom z hárka Čas viac (zaokrúhlené nahor na celé minúty). Učiteľ nikdy.
@@ -326,6 +362,10 @@ function pupilTotal_(test, label) {
 }
 // Úprava pre dyslexiu (väčšie písmo, predčítanie): každý z hárka Čas, aj „Učiteľ“ (aby si to učiteľ mohol vyskúšať).
 function pupilDys_(label) { return !!(label && readExtra_()[extraKey_(label)]); }
+// Úľava (Ú): žiak z hárka Čas podľa stĺpca Anul. (aj „Učiteľ“, na vyskúšanie). ex = už načítaný hárok Čas.
+function relOf_(label, ex) { const x = label ? (ex || readExtra_())[extraKey_(label)] : null; return !!(x && x.rel); }
+// Má písomka aspoň jednu otázku s úľavou?
+function hasRel_(test, pack) { return test.keys.some(function (k) { return pack.q[k] && pack.q[k].rel; }); }
 // Kľúč a adresa sa ukladajú spolu s id tabuľky: v kópii tabuľky (iný učiteľ) neplatia a vytvoria sa nové.
 function ownProp_(name) {
   const v = props_().getProperty(name);
@@ -412,7 +452,7 @@ function newTeacherKey() {
 function checkQuestions() {
   ensureBaseSheets_();
   const b = readBank_(), ui = SpreadsheetApp.getUi();
-  const lines = b.tests.map(function (x) { return '• ' + x.name + ': ' + x.n + ' otázok' + (x.txt ? ', na dopísanie ' + x.txt + (x.mc ? ' (z toho ' + x.mc + ' s možnosťami pre hárok Čas)' : '') : '') + (x.num ? ', číselné ' + x.num : '') + (x.A || x.B ? ' (len A: ' + x.A + ', len B: ' + x.B + ', obe: ' + x.both + ')' : ''); });
+  const lines = b.tests.map(function (x) { return '• ' + x.name + ': ' + x.n + ' otázok' + (x.txt ? ', na dopísanie ' + x.txt + (x.mc ? ' (z toho ' + x.mc + ' s možnosťami pre hárok Čas)' : '') : '') + (x.num ? ', číselné ' + x.num : '') + (x.rel ? ', úľava (Ú) ' + x.rel : '') + (x.A || x.B ? ' (len A: ' + x.A + ', len B: ' + x.B + ', obe: ' + x.both + ')' : ''); });
   const errs = b.errors.slice(0, 25).map(function (e) { return '• riadok ' + e.row + ': ' + e.msg; });
   ui.alert('Kontrola otázok', (lines.length ? lines.join('\n') : 'V hárku Otázky zatiaľ nie je žiadna aktívna otázka.') +
     (errs.length ? '\n\nTieto riadky sa do testu nedostanú:\n' + errs.join('\n') + (b.errors.length > 25 ? '\n…' : '') : '\n\nBez chýb.'), ui.ButtonSet.OK);
@@ -438,7 +478,8 @@ function fillNotes_(sh, test, pack) {
   let n = 0;
   res.forEach(function (r) {
     if (r.absent) return;
-    notes[r.row - 2] = keys.map(function (k) { return r.keys.indexOf(k) < 0 ? '' : noteFor_(pack.q[k], r.ans[k]); });
+    const sc = scoreOf_(pack, r.keys, r.ans, r.leaves, r.rel);
+    notes[r.row - 2] = keys.map(function (k) { return r.keys.indexOf(k) < 0 ? '' : noteOf_(pack.q[k], r.ans[k], sc, k); });
     n++;
   });
   sh.getRange(2, first + 1, notes.length, nq).setNotes(notes);
@@ -514,6 +555,7 @@ function readBank_() {
   const t = tableOf_(sh);
   const cT = t.need(['test']), cG = t.col(['skupina', 'group']), cQ = t.need(['otazka', 'question']), cK = t.need(['spravna', 'correct']);
   const cI = t.col(['obrazok', 'image']), cA = t.col(['aktivna', 'aktivny', 'active']);
+  const cU = t.exact('Ú') >= 0 ? t.exact('Ú') : t.col(['ulava']);   // úľava pre žiakov z hárka Čas (od 1.17)
   const cO = LETTERS.map(function (L) { return t.exact(L); });
   if (cO[0] < 0 || cO[1] < 0) fail_('no_col', t.label + ': A, B');
   const tests = {}, order = [], errors = [];
@@ -556,6 +598,7 @@ function readBank_() {
         item = { k: 'r' + r, row: r, g: g, q: text, opts: [], ok: null, text: 1, acc: acc, mc: opts, mok: hit[0], img: img };
       }
     }
+    if (cU >= 0 && row[cU] !== false && s_(row[cU]) !== '' && yes_(row[cU])) item.rel = 1;
     const key = normName(name);
     if (!tests[key]) { tests[key] = { name: name, qs: [] }; order.push(key); }
     tests[key].qs.push(item);
@@ -565,7 +608,7 @@ function readBank_() {
     tests: order.map(function (k) {
       const x = tests[k], A = x.qs.filter(function (q) { return q.g === 'A'; }).length, B = x.qs.filter(function (q) { return q.g === 'B'; }).length;
       return { name: x.name, n: x.qs.length, A: A, B: B, both: x.qs.length - A - B, txt: x.qs.filter(function (q) { return q.text; }).length,
-        mc: x.qs.filter(function (q) { return q.mc; }).length,
+        mc: x.qs.filter(function (q) { return q.mc; }).length, rel: x.qs.filter(function (q) { return q.rel; }).length,
         num: x.qs.filter(function (q) { return q.num; }).length, qs: x.qs };
     })
   };
@@ -894,7 +937,7 @@ function mcText_(q) {
 }
 function headNote_(q) {
   if (!q) return '';
-  const v = q.void ? '\n\n' + VOID_TEXT[q.void] : '';
+  const v = (q.void ? '\n\n' + VOID_TEXT[q.void] : '') + (q.rel ? '\n\nÚ: úľava pre žiakov z hárka Čas' : '');
   if (q.num) return q.q + '\n\nČíselná. Správne: ' + numText_(q) + v;
   if (q.text) return q.q + '\n\nNa dopísanie. Správne: ' + accText_(q) + mcText_(q) + v;
   return q.q + '\n\n' + q.opts.map(function (o, i) { return LETTERS[i] + ') ' + o + (i === q.ok ? '  ✓' : ''); }).join('\n') + v;
@@ -902,14 +945,22 @@ function headNote_(q) {
 // Body a percentá: body / počet otázok žiaka, za prvý odchod mínus LEAVE_PENALTY (najmenej 0).
 // Odpoveď na kontrolu je za 0 bodov, kým ju učiteľ neuzná. Číselná otázka môže dať časť bodu (na stotiny).
 // Anulovaná otázka bez započítania sa vynechá aj z počtu otázok (body „x/n“ majú menšie n).
-function scoreOf_(pack, keys, ans, leaves) {
+// rel = žiak má úľavu (relOf_): otázky s úľavou, ktoré mu znižujú výsledok, sa vynechajú tiež (drop = ich kľúče).
+function scoreOf_(pack, keys, ans, leaves, rel) {
   let ok = 0;
+  const pts = {};
   keys = keys.filter(function (k) { return !voidSkip(pack.q[k]); });
-  keys.forEach(function (k) { ok += ansPts(pack.q[k], ans[k]); });
+  keys.forEach(function (k) { pts[k] = ansPts(pack.q[k], ans[k]); });
+  const drop = rel ? relDrop(pack, keys, pts) : [];
+  if (drop.length) keys = keys.filter(function (k) { return drop.indexOf(k) < 0; });
+  keys.forEach(function (k) { ok += pts[k]; });
   ok = Math.round(ok * 100) / 100;
   const p = keys.length ? ok / keys.length : 0;
-  return { ok: ok, n: keys.length, pct: Math.max(0, p - (leaves > 0 ? LEAVE_PENALTY : 0)) };
+  return { ok: ok, n: keys.length, pct: Math.max(0, p - (leaves > 0 ? LEAVE_PENALTY : 0)), drop: drop };
 }
+// Bunka a poznámka otázky v hárku výsledkov, pri otázke vynechanej pre úľavu so značkou.
+function cellOf_(q, a, ended, sc, k) { return cellFor_(q, a, ended) + (sc.drop.indexOf(k) >= 0 ? REL_MARK : ''); }
+function noteOf_(q, a, sc, k) { return noteFor_(q, a) + (sc.drop.indexOf(k) >= 0 ? REL_NOTE : ''); }
 function appendResult_(sh, vals, cells, notes) {
   const t = tableOf_(sh), row = t.head.map(function () { return ''; }), nrow = row.slice();
   Object.keys(vals).forEach(function (k) { const i = t.col(k); if (i >= 0) row[i] = vals[k]; });
@@ -958,7 +1009,7 @@ function readResults_(test) {
   const sh = resultsGet_(test.id);
   if (!sh) return [];
   const t = tableOf_(sh), cN = t.need('ziak'), cS = t.col('odoslane'), cO = t.col('odpovede'), cF = t.col('priznak'), cR = t.need('vysledok'), cG = t.col('skupina'), cL = t.col('odchody'), cB = t.col('body');
-  const sentD = sentCol_(sh, cS, t.rows.length);
+  const sentD = sentCol_(sh, cS, t.rows.length), ex = readExtra_();
   const out = [];
   t.rows.forEach(function (row, ri) {
     if (!s_(row[cN])) return;
@@ -967,7 +1018,7 @@ function readResults_(test) {
     const rv = row[cR];
     out.push({ row: ri + 2, pupilId: pupilKey_(test.cls, row[cN]), name: s_(row[cN]), sent: sentText_(sentD[ri], row[cS]), group: g, keys: groupKeys_(test, g), leaves: cL >= 0 ? num_(row[cL]) || 0 : 0,
       ans: ans, pct: typeof rv === 'number' ? rv : null, points: cB >= 0 ? s_(row[cB]) : '', ended: cF >= 0 && /ukončený po druhom odchode|test ukončil učiteľ|test ukončený/.test(s_(row[cF])), flag: cF >= 0 ? s_(row[cF]) : '',
-      absent: typeof rv !== 'number' && normName(rv) === normName(ABSENT), teacher: normName(row[cN]) === normName(TEACHER) });
+      absent: typeof rv !== 'number' && normName(rv) === normName(ABSENT), teacher: normName(row[cN]) === normName(TEACHER), rel: relOf_(row[cN], ex) });
   });
   return out;
 }
@@ -1252,13 +1303,13 @@ function submitCore_(test, pupilId, device, rawAns, reqLeaves, ended) {
   const keys = groupKeys_(test, group), pack = loadPack_(testId), ans = cleanAns_(rawAns, keys, pack);
   const st = starts_(testId)[pupilId] || null;
   const leaves = Math.max(Math.min(9, reqLeaves || 0), st ? st.pen || 0 : 0);
-  const sc = scoreOf_(pack, keys, ans, leaves), miss = [];
+  const sc = scoreOf_(pack, keys, ans, leaves, relOf_(me.label)), miss = [];
   const cells = test.keys.map(function (k) {
     if (keys.indexOf(k) < 0) return '';
     if (ans[k] === undefined) miss.push(keys.indexOf(k) + 1);
-    return cellFor_(pack.q[k], ans[k], ended);
+    return cellOf_(pack.q[k], ans[k], ended, sc, k);
   });
-  const notes = test.keys.map(function (k) { return keys.indexOf(k) < 0 ? '' : noteFor_(pack.q[k], ans[k]); });
+  const notes = test.keys.map(function (k) { return keys.indexOf(k) < 0 ? '' : noteOf_(pack.q[k], ans[k], sc, k); });
   withLock_(function () {
     const L = logins_(testId), e = L.p[pupilId];
     if (e && e.done) return;
@@ -1306,7 +1357,7 @@ function pupilResult_(req) {
   if (!e || e.d !== device) fail_('not_logged');
   const mine = readResults_(test).filter(function (r) { return r.pupilId === pupilId.split('#')[0] && !r.absent; }).pop();
   if (!mine) fail_('no_result');
-  const pack = loadPack_(testId), sc = scoreOf_(pack, mine.keys, mine.ans, mine.leaves);
+  const pack = loadPack_(testId), sc = scoreOf_(pack, mine.keys, mine.ans, mine.leaves, mine.rel);
   const out = { name: mine.name, cls: test.cls, title: test.title, sent: mine.sent, group: mine.group, ok: sc.ok, n: sc.n, pct: sc.pct, leaves: mine.leaves, penalty: LEAVE_PENALTY,
     ended: mine.ended, reveal: test.reveal, left: left, dys: pupilDys_(mine.name) ? 1 : 0 };
   if (test.reveal === 'all') {
@@ -1324,6 +1375,8 @@ function pupilResult_(req) {
     });
     // anulované otázky: žiak vidí, že za ňu má plný bod, alebo že sa nepočíta
     mine.keys.forEach(function (k) { const q = pack.q[k]; if (q && q.void && out.qs[k]) out.qs[k].void = q.void; });
+    // úľava: žiak vidí len „nezapočítava sa“, bez dôvodu
+    sc.drop.forEach(function (k) { if (out.qs[k]) out.qs[k].void = 'rel'; });
   }
   return out;
 }
@@ -1406,7 +1459,7 @@ function imgData_(url) {
 function h_(s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
 // Písomka jedného žiaka: hlavička s výsledkom, potom každá otázka so všetkými možnosťami; zvolená a správna sú vyznačené.
 function pupilSheetHtml_(test, pack, r) {
-  const sc = scoreOf_(pack, r.keys, r.ans, r.leaves);
+  const sc = scoreOf_(pack, r.keys, r.ans, r.leaves, r.rel);
   let html = '<html><head><meta charset="utf-8"><style>' +
     'body{font-family:Arial,sans-serif;font-size:11pt;color:#18262a;margin:0}h1{font-size:16pt;margin:0 0 2pt}' +
     '.meta{color:#56666a;font-size:9.5pt;margin-bottom:10pt}.score{font-size:13pt;font-weight:bold;margin:6pt 0 12pt}' +
@@ -1422,7 +1475,8 @@ function pupilSheetHtml_(test, pack, r) {
     const a = r.ans[k], st = gradeAns(q, a);
     const tag = { none: '<span class="tag miss">bez odpovede</span>', ok: '<span class="tag ok">správne</span>', bad: '<span class="tag bad">nesprávne</span>',
       review: '<span class="tag rev">na kontrolu</span>', part: '<span class="tag rev">' + ptsFmt(numPts(q, a)) + ' b</span>' }[st] +
-      (q.void ? '<span class="tag none">' + (q.void === 'full' ? 'anulovaná – plný bod' : 'anulovaná – nezapočítava sa') + '</span>' : '');
+      (q.void ? '<span class="tag none">' + (q.void === 'full' ? 'anulovaná – plný bod' : 'anulovaná – nezapočítava sa') + '</span>' : '') +
+      (sc.drop.indexOf(k) >= 0 ? '<span class="tag none">nezapočítava sa</span>' : '');
     const img = q.img ? imgData_(q.img) : '';
     html += '<div class="q"><div class="qt">' + (i + 1) + '. ' + h_(q.q) + tag + '</div>' + (img ? '<img src="' + img + '">' : '');
     // bez odpovede výrazne červenou, aby sa nezamenilo so správnou odpoveďou (zelená je len kľúč)
@@ -1550,6 +1604,7 @@ function tCreateTest_(req) {
     if (q.num) { pack.q[q.k] = { q: q.q, opts: [], ok: null, num: 1, val: q.val, full: q.full, tol: q.tol, fullP: q.fullP, tolP: q.tolP, img: q.img, g: q.g, row: q.row }; return; }
     if (q.text) { pack.q[q.k] = { q: q.q, opts: [], ok: null, text: 1, acc: q.acc, add: [], rej: [], img: q.img, g: q.g, row: q.row }; if (q.mc) { pack.q[q.k].mc = q.mc; pack.q[q.k].mok = q.mok; } return; }
     pack.q[q.k] = { q: q.q, opts: q.opts, ok: q.ok, img: q.img, g: q.g, row: q.row }; });
+  bank.qs.forEach(function (q) { if (q.rel && pack.q[q.k]) pack.q[q.k].rel = 1; });
   return newTest_({ id: name, cls: cls, bank: bank.name, total: cfg.total, state: cfg.state, keysA: keysA, keysB: keysB, groups: groups,
     only: groups ? '' : cfg.only, shuffle: cfg.shuffle !== false, reveal: cfg.reveal, alt: groups && alt, pupils: [], src: '' }, pack);
 }
@@ -1632,6 +1687,10 @@ function tSetTest_(req) {
   }
   if (patch.reveal && !req.dozor) set('ziak po', patch.reveal === 'pct' ? REVEAL.pct : REVEAL.all);
   forgetTest_(f.test.id);
+  // pri uzavretí písomky s úľavou (Ú) sa výsledky prepočítajú podľa aktuálneho hárka Čas
+  if (patch.state === 'closed') {
+    try { withLock_(function () { const pack = loadPack_(f.test.id); if (hasRel_(f.test, pack)) recalcAll_(f.test, pack); }); } catch (e) { /* výsledky sa dajú prepočítať aj ručne */ }
+  }
   return { ok: true };
 }
 // Oprava správnej odpovede pri jednej otázke už vytvoreného testu (chyba v kľúči): zmení balík a prepočíta výsledky.
@@ -1650,6 +1709,8 @@ function tFixKey_(req) {
 }
 // Po zmene kľúča jednej otázky: body a percentá všetkých žiakov, bunka a poznámka tej otázky, poznámka v hlavičke. Vráti počet prepočítaných.
 function recalcQ_(test, pack, k) {
+  // pri úľave môže zmena jednej otázky zmeniť, ktoré iné otázky sa žiakovi nezapočítajú: prepočíta sa všetko
+  if (hasRel_(test, pack)) return recalcAll_(test, pack);
   const sh = resultsGet_(test.id), q = pack.q[k];
   let n = 0;
   if (!sh || sh.getLastRow() < 2) return 0;
@@ -2042,6 +2103,7 @@ function tRecalc_(req) {
       }
       if (b.q !== q.q) { what.push('znenie otázky'); q.q = b.q; }
       if ((b.img || '') !== (q.img || '')) { what.push('obrázok'); q.img = b.img; }
+      if (!!b.rel !== !!q.rel) { what.push(b.rel ? 'úľava (Ú) pre žiakov z hárka Čas' : 'bez úľavy (Ú)'); if (b.rel) q.rel = 1; else delete q.rel; }
       q.row = b.row;
       if (what.length) { item.what = what; changes.push(item); }
     });
@@ -2063,11 +2125,11 @@ function recalcAll_(test, pack) {
   let n = 0;
   readResults_(test).forEach(function (r) {
     if (r.absent) return;
-    const v = vals[r.row - 2], sc = scoreOf_(pack, r.keys, r.ans, r.leaves);
+    const v = vals[r.row - 2], sc = scoreOf_(pack, r.keys, r.ans, r.leaves, r.rel);
     v[cR] = sc.pct; v[cB] = ptsFmt(sc.ok) + '/' + sc.n;
     keys.forEach(function (k, i) {
       if (r.keys.indexOf(k) < 0) return;
-      v[first + i] = cellFor_(pack.q[k], r.ans[k], r.ended); notes[r.row - 2][i] = noteFor_(pack.q[k], r.ans[k]);
+      v[first + i] = cellOf_(pack.q[k], r.ans[k], r.ended, sc, k); notes[r.row - 2][i] = noteOf_(pack.q[k], r.ans[k], sc, k);
     });
     n++;
   });
