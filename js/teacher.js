@@ -113,7 +113,14 @@ function tForm() {
     eb.appendChild(el('ul', { class: 'small bad rules' }, I.bank.errors.slice(0, 12).map(function (e) { return el('li', { text: t('t.row_err', { row: e.row, msg: e.msg }) }); })
       .concat(I.bank.errors.length > 12 ? [el('li', { text: '…' })] : [])));
   }
-  eb.hidden = !I.bank.errors.length;
+  // upozornenia (napr. neznámy zápis v stĺpci Extra): otázka sa do testu dostane
+  var warns = I.bank.warns || [];
+  if (warns.length) {
+    eb.appendChild(el('p', { class: 'small warn', text: t('t.bank_warns', { n: warns.length }) }));
+    eb.appendChild(el('ul', { class: 'small warn rules' }, warns.slice(0, 12).map(function (e) { return el('li', { text: t('t.row_err', { row: e.row, msg: e.msg }) }); })
+      .concat(warns.length > 12 ? [el('li', { text: '…' })] : [])));
+  }
+  eb.hidden = !I.bank.errors.length && !warns.length;
   $('f-title').value = ''; tNameCheck();
   $('f-time').value = F.total || 15;
   $('f-shuffle').checked = F.shuffle !== false;
@@ -171,10 +178,16 @@ function tListToggle(open) {
   if (open) tPreview();
 }
 function qItem(q, noTag) {
-  var opts = q.num ? [el('li', { class: 'ok', text: '# ' + numText(q) })] : q.text ? [el('li', { class: 'ok', text: '✎ ' + (q.acc || []).join('; ') })].concat(mcItems(q))
-    : q.opts.map(function (o, i) { return el('li', { class: i === q.ok ? 'ok' : '', text: LETTERS[i] + ') ' + o }); });
-  return el('li', {}, [q.q, q.g && !noTag ? el('span', { class: 'badge g', text: q.g }) : null, q.num ? el('span', { class: 'badge g', text: t('t.num_badge') }) : q.text ? el('span', { class: 'badge g', text: t('t.text_badge') }) : null,
-    q.img ? el('span', { class: 'small muted', text: ' 🖼' }) : null, el('ul', { class: 'opts2' }, opts)]);
+  var opts = q.num ? [el('li', { class: 'ok', text: '# ' + numText(q) })] : q.text ? [el('li', { class: 'ok', text: '✎ ' + (q.any ? anyText(q) : (q.acc || []).join('; ')) })].concat(mcItems(q))
+    : q.opts.map(function (o, i) { return el('li', { class: i === q.ok ? 'ok' : '', text: LETTERS[i] + ') ' + o }); }).concat(q.any ? [el('li', { class: 'ok', text: '✓ ' + anyText(q) })] : []);
+  return el('li', {}, [q.q, q.g && !noTag ? el('span', { class: 'badge g', text: q.g }) : null, q.num ? el('span', { class: 'badge g', text: t('t.num_badge') }) : q.text ? el('span', { class: 'badge g', text: t('t.text_badge') }) : null]
+    .concat(extraBadges(q)).concat([q.img ? el('span', { class: 'small muted', text: ' 🖼' }) : null, el('ul', { class: 'opts2' }, opts)]));
+}
+// Značky zo stĺpca Extra (U úľava, P posledná) a pri prázdnom stĺpci Správna.
+function extraBadges(q) {
+  return [q.rel ? el('span', { class: 'badge g', text: t('t.rel_badge'), title: t('t.rel_title') }) : null,
+    q.last ? el('span', { class: 'badge g', text: t('t.last_badge'), title: t('t.last_title') }) : null,
+    q.any ? el('span', { class: 'badge g', text: t('t.any_badge'), title: t('t.any_title') }) : null];
 }
 // Otázka s dopisovaním, ktorú žiaci z hárka Čas majú s možnosťami: možnosti pod správnymi odpoveďami.
 function mcItems(q) {
@@ -327,7 +340,8 @@ function tPrintBox(open) {
 // Možnosti otázky na papieri: pri úprave pre dyslexiu aj otázka s dopisovaním, ktorá má možnosti pre žiakov z hárka Čas.
 function paperOpts(q, dys) { return q.opts && q.opts.length ? { opts: q.opts, ok: q.ok } : dys && q.text && q.mc ? { opts: q.mc, ok: q.mok } : null; }
 function paperQ(q, key, dys) {
-  var kids = [el('div', { class: 'pq-q', text: q.q + (key && q.void ? '  (' + t('t.void_badge_' + q.void) + ')' : '') + (key && q.rel ? '  (' + t('t.rel_badge') + ')' : '') })];
+  var kids = [el('div', { class: 'pq-q', text: q.q + (key && q.void ? '  (' + t('t.void_badge_' + q.void) + ')' : '') + (key && q.rel ? '  (' + t('t.rel_badge') + ')' : '') +
+    (key && q.any && q.opts && q.opts.length ? '  (' + anyText(q) + ')' : '') })];
   if (q.img) kids.push(el('img', { class: 'pq-img', src: q.img, alt: '', onerror: function () { this.remove(); } }));
   var po = paperOpts(q, dys);
   if (po) {
@@ -339,7 +353,10 @@ function paperQ(q, key, dys) {
     }));
     if (two) ol.style.gridTemplateRows = 'repeat(' + Math.ceil(po.opts.length / 2) + ', auto)';
     kids.push(ol);
-  } else kids.push(el('div', { class: 'pq-line' + (q.num ? ' num' : '') }, key ? [el('span', { text: q.num ? numText(q) : (q.acc || []).join('; ') })] : []));
+  } else if (q.min) {
+    // dlhšia odpoveď (najmenšia dĺžka v stĺpci Extra): tri riadky na písanie
+    kids.push(el('div', { class: 'pq-lines' }, key ? [el('span', { text: anyText(q) })] : [el('i'), el('i'), el('i')]));
+  } else kids.push(el('div', { class: 'pq-line' + (q.num ? ' num' : '') }, key ? [el('span', { text: q.num ? numText(q) : q.any ? anyText(q) : (q.acc || []).join('; ') })] : []));
   return el('li', {}, kids);
 }
 function tPaper() {
@@ -353,7 +370,7 @@ function paperRender(title, sets, dys, key, msgId) {
   var box = $('print-sheet');
   box.innerHTML = ''; box.className = 'paper' + (dys ? ' dys' : '');
   sets.forEach(function (set) {
-    var g = set.g, qs = set.qs;
+    var g = set.g, qs = lastSort(set.qs, function (q) { return !!q.last; });   // otázky „posledná“ (P) na konci
     var head = [title, g !== 'all' ? t('t.pp_group', { g: g }) : '', key ? t('t.pp_key') : ''].filter(Boolean).join(' · ');
     var rules = [];
     if (qs.some(function (q) { return paperOpts(q, dys); })) rules.push(t('t.pp_rule_pick'));
@@ -727,7 +744,7 @@ function tQs() {
     T.cur.stat.forEach(function (r) {
       if (keysOf(r).indexOf(k) < 0) return;
       n++; var a = r.ans[k];
-      if (typeof a === 'number' && a < cnt.length) { cnt[a]++; if (a === q.ok) ok++; } else none++;
+      if (typeof a === 'number' && a < cnt.length) { cnt[a]++; if (gradeAns(q, a) === 'ok') ok++; } else none++;
     });
     return { k: k, q: q, cnt: cnt, none: none, n: n, ok: ok, p: n ? ok / n : null };
   });
@@ -738,14 +755,15 @@ function tQs() {
     if (it.q.num) { box.appendChild(numCard(it)); return; }
     if (it.q.text) { box.appendChild(textCard(it)); return; }
     var max = Math.max(1, it.n), rows = it.q.opts.map(function (o, i) {
-      var good = i === it.q.ok;
-      var letter = good ? el('b', { text: LETTERS[i] }) : el('button', { type: 'button', text: LETTERS[i], title: t('t.fix_hint'), onclick: function () { tFixKey(it, i); } });
+      // prázdny stĺpec Správna: každá možnosť je správna; ťuknutím na písmeno sa dá určiť jedna správna
+      var good = it.q.any || i === it.q.ok;
+      var letter = good && !it.q.any ? el('b', { text: LETTERS[i] }) : el('button', { type: 'button', text: LETTERS[i], title: t('t.fix_hint'), onclick: function () { tFixKey(it, i); } });
       return el('div', { class: 'drow' + (good ? ' ok' : '') }, [letter, el('span', { class: 'tx', text: o + (good ? ' ✓' : '') }), el('div', { class: 'bar' }, [el('i', { style: 'width:' + (it.cnt[i] / max * 100) + '%' })]), el('span', { class: 'n', text: String(it.cnt[i]) })]);
     });
     if (it.none) rows.push(el('div', { class: 'drow' }, [el('span', { text: '–' }), el('span', { class: 'tx muted', text: t('t.qs_none') }), el('div', { class: 'bar' }, [el('i', { style: 'width:' + (it.none / max * 100) + '%' })]), el('span', { class: 'n', text: String(it.none) })]));
     box.appendChild(el('div', { class: 'qs' }, [
       el('div', { class: 'top row' }, [el('div', { class: 'qq' }, [el('small', { text: qTag(it.k) }), it.q.q, voidCtl(it)]), el('div', { class: 'pc', text: it.p === null ? '–' : fmtPct(it.p) })]),
-      el('div', { class: 'small muted', text: t('t.qs_count', { n: it.n }) }),
+      el('div', { class: 'small muted', text: t('t.qs_count', { n: it.n }) + (it.q.any ? ' · ' + anyText(it.q) : '') }),
       el('div', { class: 'dist' }, rows)]));
   });
 }
@@ -812,7 +830,7 @@ function textCard(it) {
   var act = function (g, op, label, cls) { return el('button', { type: 'button', class: 'mini' + (cls ? ' ' + cls : ''), text: label, onclick: function () { tTextAns(it, g, op, this); } }); };
   var rows = it.list.map(function (g) {
     var icon = g.st === 'ok' ? '✓' : g.st === 'review' ? '?' : '✗', btns = [];
-    if (g.pick) { /* vybraná možnosť: nič na uznanie */ }
+    if (g.pick || q.any) { /* vybraná možnosť alebo prázdny stĺpec Správna: nič na uznanie */ }
     else if (g.st === 'review') { btns.push(act(g, 'accept', t('t.acc_yes'), 'primary')); btns.push(act(g, 'reject', t('t.acc_no'))); }
     else if (g.st === 'bad') { btns.push(g.rejected ? act(g, 'reset', t('t.acc_undo')) : null); btns.push(act(g, 'accept', t('t.acc_yes'))); }
     else if (g.added) btns.push(act(g, 'reset', t('t.acc_undo')));
@@ -824,7 +842,7 @@ function textCard(it) {
   if (!rows.length) rows.push(el('p', { class: 'small muted', text: t('t.no_results') }));
   return el('div', { class: 'qs' + (it.rev ? ' hasrev' : '') }, [
     el('div', { class: 'top row' }, [el('div', { class: 'qq' }, [el('small', { text: qTag(it.k) }), q.q, el('span', { class: 'badge g', text: t('t.text_badge') }), voidCtl(it)]), el('div', { class: 'pc', text: it.p === null ? '–' : fmtPct(it.p) })]),
-    el('div', { class: 'small muted' }, [t('t.qs_count', { n: it.n }), ' · ', t('t.acc_list'), ' ', el('b', { class: 'ok', text: ansAccepted(q).join('; ') })]
+    el('div', { class: 'small muted' }, [t('t.qs_count', { n: it.n }), ' · ', t('t.acc_list'), ' ', el('b', { class: 'ok', text: q.any ? anyText(q) : ansAccepted(q).join('; ') })]
       .concat(q.mc ? [' · ', t('t.mc_short'), ' ', el('b', { class: 'ok', text: LETTERS[q.mok] + ') ' + q.mc[q.mok] })] : [])
       .concat(it.rev ? [' · ', el('b', { class: 'bad', text: t('t.rev_n', { n: it.rev }) })] : [])),
     el('div', { class: 'dist' }, rows)]);
@@ -847,7 +865,7 @@ async function tFixKey(it, i) {
   tStatus('qs-msg', t('common.loading'));
   try {
     var r = await api('tFixKey', A({ t: T.cur.id, q: it.k, ok: i }));
-    T.cur.pack.q[it.k].ok = i;
+    T.cur.pack.q[it.k].ok = i; delete T.cur.pack.q[it.k].any;
     tPrepResults(); tQs();
     tStatus('qs-msg', t('t.fix_done', { n: r.n || 0 }), 'ok');
   } catch (e) { tStatus('qs-msg', errText(e), 'bad'); }
@@ -1151,7 +1169,7 @@ async function tRecalcDlg(x) {
 function voidCtl(it) {
   var q = it.q, kids = [];
   if (q.void) kids.push(el('span', { class: 'badge warn', text: t('t.void_badge_' + q.void) }));
-  if (q.rel) kids.push(el('span', { class: 'badge g', text: t('t.rel_badge'), title: t('t.rel_title') }));
+  extraBadges(q).forEach(function (b) { if (b) kids.push(b); });
   if (!T.dz && T.feat) kids.push(el('button', { type: 'button', class: 'mini', text: t(q.void ? 't.void_change' : 't.void_btn'), onclick: function () { tVoidDlg(it); } }));
   return kids.length ? el('span', { class: 'voidctl' }, kids) : null;
 }

@@ -1,5 +1,5 @@
 /* Písomky: spoločné pomôcky (texty v jazykoch, spojenie so skriptom tabuľky, drobnosti pre stránku). */
-var APP = { version: '1.16' };
+var APP = { version: '1.18' };
 
 /* ---------- stránka ---------- */
 function $(id) { return document.getElementById(id); }
@@ -31,6 +31,10 @@ function store(key, val) {
 }
 function param(name) { return new URLSearchParams(location.search).get(name) || ''; }
 function shuffle(a, rand) { rand = rand || Math.random; a = a.slice(); for (var i = a.length - 1; i > 0; i--) { var j = Math.floor(rand() * (i + 1)), t = a[i]; a[i] = a[j]; a[j] = t; } return a; }
+// Otázky „posledná“ (stĺpec Extra = P, od 1.18) na koniec, ostatné aj posledné vo svojom poradí. isLast(x) = či je x posledná.
+function lastSort(list, isLast) { return list.filter(function (x) { return !isLast(x); }).concat(list.filter(isLast)); }
+// Poradie otázok žiaka: náhodné, otázky „posledná“ na konci v poradí z hárka Otázky.
+function qOrder(keys, qs) { var last = function (k) { return !!(qs[k] && qs[k].last); }; return shuffle(keys.filter(function (k) { return !last(k); })).concat(keys.filter(last)); }
 function uniq(a) { var o = {}, r = []; a.forEach(function (x) { if (!o[x]) { o[x] = 1; r.push(x); } }); return r; }
 function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
 // Porovnanie verzií „2.1“ a „2.0“: záporné, ak a je staršia.
@@ -137,10 +141,14 @@ function ansDist(a, b) {
 function ansTol(key) { return key.length < 3 || /^[\d.]+$/.test(key) ? 0 : key.length <= 6 ? 1 : 2; }
 // Správne odpovede: zo stĺpca Správna (acc) a uznané učiteľom (add). Zamietnuté učiteľom (rej) už na kontrolu nejdú.
 function ansAccepted(q) { return (q.acc || []).concat(q.add || []); }
+// Počet písmen a číslic v odpovedi (pri najmenšej dĺžke odpovede sa medzery a interpunkcia nerátajú).
+function ansLen(s) { return String(s == null ? '' : s).replace(/[^\p{L}\p{N}]/gu, '').length; }
 // Hodnotenie odpovede: 'none' bez odpovede, 'ok' správne, 'review' na kontrolu (líši sa o preklep), 'bad' nesprávne.
+// Prázdny stĺpec Správna (q.any, od 1.18): správna je každá napísaná odpoveď, pri q.min len s aspoň toľkými písmenami a číslicami.
 function gradeText(q, a) {
   var k = ansKey(a), acc = ansAccepted(q), near = false;
   if (!k) return 'none';
+  if (q.any) return !q.min || ansLen(a) >= q.min ? 'ok' : 'bad';
   for (var i = 0; i < acc.length; i++) {
     var c = ansKey(acc[i]);
     if (!c) continue;
@@ -245,10 +253,11 @@ function gradeAns(q, a) {
     return typeof a === 'string' ? gradeText(q, a) : 'none';
   }
   if (typeof a !== 'number') return 'none';
-  return a === q.ok ? 'ok' : 'bad';
+  // prázdny stĺpec Správna (od 1.18): správna je každá možnosť
+  return q.any || a === q.ok ? 'ok' : 'bad';
 }
 function voidSkip(q) { return !!(q && q.void === 'skip'); }
-// Úľava (Ú, od 1.17; rovnaký kód je v Code.gs): žiakovi z hárka Čas sa otázky označené stĺpcom Ú nezapočítajú, ak mu to pomôže.
+// Úľava (U, od 1.17; rovnaký kód je v Code.gs): žiakovi z hárka Čas sa otázky označené v stĺpci Extra písmenom U nezapočítajú, ak mu to pomôže.
 // Vynechajú sa (od najhoršej) tie, ktorých body sú pod jeho priemerom; správna sa nikdy nevynechá a aspoň jedna otázka sa počíta vždy.
 // keys: započítavané otázky (bez anulovaných), pts: {kľúč: body}. Vráti vynechané kľúče.
 function relDrop(pack, keys, pts) {
@@ -260,6 +269,8 @@ function relDrop(pack, keys, pts) {
   return out;
 }
 
+// Prázdny stĺpec Správna (od 1.18): „uznáva sa každá odpoveď (aspoň 20 znakov…)“, pri možnostiach „každá možnosť“.
+function anyText(q) { return q.opts && q.opts.length ? t('common.any_opt') : q.min ? t('common.any_min', { n: q.min }) : t('common.any'); }
 // Správna číselná odpoveď slovami: „750 000 000 ± 20 % (plné body do ± 5 %)“.
 function numText(q) {
   var d = function (abs, p) { return p !== null && p !== undefined ? numFmt(p) + ' %' : numFmt(abs); };

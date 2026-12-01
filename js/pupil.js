@@ -106,7 +106,7 @@ async function pupilLogin(pupilId, saved) {
   // odovzdaný test, ktorý učiteľ znova otvoril (pridal čas): pokračuje s rovnakým poradím otázok a možností
   var same = saved && (!saved.done || (r.begun && !r.end)) && saved.pupilId === pid && saved.order && saved.order.length === keys.length && saved.order.every(function (k) { return keys.indexOf(k) >= 0; });
   if (same && saved.done) pupilReopenReset(saved);
-  var S = P.S = same ? saved : { pupilId: pid, order: shuffle(keys), opt: {}, ans: {}, marks: {}, idx: 0, begun: false, leaves: 0, awayAt: 0, ep: 0, lock: 0, done: false, sent: false, ended: false, why: '' };
+  var S = P.S = same ? saved : { pupilId: pid, order: qOrder(keys, r.qs), opt: {}, ans: {}, marks: {}, idx: 0, begun: false, leaves: 0, awayAt: 0, ep: 0, lock: 0, done: false, sent: false, ended: false, why: '' };
   // Poradie možností: pri miešaní vlastné pre každého žiaka (písmená na obrazovke sa líšia od hárka Otázky).
   keys.forEach(function (k) {
     var n = r.qs[k].opts.length, o = S.opt[k];
@@ -188,7 +188,7 @@ function pupilQuestion(keepScroll) {
   if (!keepScroll) $('g-scroll').scrollTop = 0;
   pupilNav(); pupilMeters();
   // na počítači sa do políčka dá písať hneď; na telefóne nie, klávesnica by zakryla otázku aj obrázok
-  if (q.text && !keepScroll && window.matchMedia && matchMedia('(pointer: fine)').matches) setTimeout(function () { if (P.phase === 'test' && curKey() === k) $('g-input').focus(); }, 0);
+  if (q.text && !keepScroll && window.matchMedia && matchMedia('(pointer: fine)').matches) setTimeout(function () { if (P.phase === 'test' && curKey() === k) txtInp(q).focus(); }, 0);
 }
 // Možnosti v poradí žiaka; písmená A, B, C… sú podľa toho, ako ich vidí on. Otázka s dopisovaním má namiesto nich políčko.
 function pupilOpts() {
@@ -196,11 +196,14 @@ function pupilOpts() {
   box.innerHTML = '';
   box.hidden = !!q.text; $('g-text').hidden = !q.text;
   if (q.text) {
-    var inp = $('g-input'), v = typeof S.ans[k] === 'string' ? S.ans[k] : '';
+    // dlhšia odpoveď (najmenšia dĺžka v stĺpci Extra, od 1.18): viacriadkové políčko s počítadlom znakov
+    var inp = txtInp(q), v = typeof S.ans[k] === 'string' ? S.ans[k] : '';
+    $('g-input').hidden = !!q.min; $('g-area').hidden = !q.min;
     if (inp.dataset.k !== k || document.activeElement !== inp) { inp.value = v; inp.dataset.k = k; }
+    pupilCnt(q, v);
     // číselná otázka: klávesnica s číslicami (so zápornou správnou hodnotou celá, kvôli mínusu) a náhľad prečítaného čísla
     inp.inputMode = q.num && !q.neg ? 'decimal' : 'text';
-    inp.placeholder = t(q.num ? 'p.num_ph' : 'p.text_ph');
+    inp.placeholder = t(q.num ? 'p.num_ph' : q.min ? 'p.long_ph' : 'p.text_ph');
     pupilNumPrev(q, v);
     $('g-msg').textContent = v ? t('p.ans_saved') : t('p.write');
     return;
@@ -223,6 +226,16 @@ function pupilNav() {
   var cur = box.children[S.idx];
   if (cur) { var l = cur.offsetLeft - box.clientWidth / 2 + cur.offsetWidth / 2; box.scrollLeft = Math.max(0, l); }
 }
+// Políčko na odpoveď: pri najmenšej dĺžke odpovede viacriadkové, inak jeden riadok.
+function txtInp(q) { return $(q && q.min ? 'g-area' : 'g-input'); }
+// Počítadlo znakov pri otázke s najmenšou dĺžkou odpovede: rátajú sa len písmená a číslice (ako pri hodnotení).
+function pupilCnt(q, v) {
+  var box = $('g-cnt');
+  if (!q.min) { box.hidden = true; return; }
+  var n = ansLen(v), ok = n >= q.min;
+  box.textContent = t(ok ? 'p.min_ok' : 'p.min_left', { n: n, min: q.min });
+  box.className = 'ncnt' + (ok ? ' ok' : ''); box.hidden = false;
+}
 function pupilGo(i) { var S = P.S; if (i < 0 || i >= S.order.length) return; S.idx = i; pSave(); pupilQuestion(); }
 function pupilAnswered() { var S = P.S; return S.order.filter(function (k) { return S.ans[k] !== undefined; }).length; }
 // Pod políčkom číselnej otázky: ako test číslo prečítal („= 750 000 000“), aby žiak videl, či nespravil chybu v nulách.
@@ -236,12 +249,12 @@ function pupilNumPrev(q, v) {
 // Písanie odpovede: ukladá sa priebežne, prázdne políčko = bez odpovede.
 function pupilType() {
   if (P.phase !== 'test' || $('p-game').hidden) return;
-  var S = P.S, k = curKey(), inp = $('g-input');
+  var S = P.S, k = curKey(), q = P.qs[k], inp = txtInp(q);
   if (inp.dataset.k !== k) return;
-  var v = inp.value.replace(/\s+/g, ' ').trim().slice(0, 100), had = S.ans[k] !== undefined;
+  var v = inp.value.replace(/\s+/g, ' ').trim().slice(0, q.min ? 500 : 100), had = S.ans[k] !== undefined;
   if (v) S.ans[k] = v; else delete S.ans[k];
   pSave();
-  pupilNumPrev(P.qs[k], v);
+  pupilNumPrev(q, v); pupilCnt(q, v);
   $('g-msg').textContent = v ? t('p.ans_saved') : t('p.write');
   if (had !== !!v) { pupilNav(); if (S.idx + 1 >= S.order.length) $('g-btn').classList.toggle('primary', pupilAnswered() === S.order.length); }
   pupilMeters(); pupilQueueSave();
@@ -624,17 +637,20 @@ async function pupilResults() {
       if (q.text) {
         if (st !== 'none') ul.appendChild(el('li', { class: good ? 'right' : st === 'review' ? 'rev' : 'wrong' }, [el('b', { text: '✎' }), el('span', { text: a }),
           el('span', { class: 'why', text: good ? t('p.res_yours_ok') : st === 'review' ? t('p.res_yours_rev') : t('p.res_yours') })]));
-        if (!good) ul.appendChild(el('li', { class: 'right' }, [el('b', { text: '✓' }), el('span', { text: (q.acc || []).join(', ') }), el('span', { class: 'why', text: t('p.res_correct') })]));
+        // prázdny stĺpec Správna (od 1.18): „uznáva sa každá odpoveď (s aspoň … znakmi)“
+        if (!good) ul.appendChild(el('li', { class: 'right' }, [el('b', { text: '✓' }), el('span', { text: q.any ? anyText(q) : (q.acc || []).join(', ') }), q.any ? null : el('span', { class: 'why', text: t('p.res_correct') })]));
         list.appendChild(el('li', { class: 'rq ' + (vd ? 'void' : good ? 'hit' : st === 'review' ? 'rev' : 'miss') }, [
           el('div', { class: 'qq' }, [el('small', { text: t('p.question_n', { n: i + 1 }) + ' · ' + stText }), q.q]),
           q.img ? qImage(q.img) : null, ul]));
         return;
       }
       opt.forEach(function (oi, pos) {
-        var cls = oi === q.ok ? 'right' : oi === a ? 'wrong' : '';
-        var why = oi === q.ok && oi === a ? t('p.res_yours_ok') : oi === q.ok ? t('p.res_correct') : oi === a ? t('p.res_yours') : '';
+        var right = q.any ? oi === a : oi === q.ok;   // prázdny stĺpec Správna: správna je každá možnosť
+        var cls = right ? 'right' : oi === a ? 'wrong' : '';
+        var why = right && oi === a ? t('p.res_yours_ok') : right ? t('p.res_correct') : oi === a ? t('p.res_yours') : '';
         ul.appendChild(el('li', { class: cls }, [el('b', { text: LETTERS[pos] }), el('span', { text: q.opts[oi] }), why ? el('span', { class: 'why', text: why }) : null]));
       });
+      if (q.any && a === undefined) ul.appendChild(el('li', { class: 'right' }, [el('b', { text: '✓' }), el('span', { text: anyText(q) })]));
       list.appendChild(el('li', { class: 'rq ' + (vd ? 'void' : good ? 'hit' : 'miss') }, [
         el('div', { class: 'qq' }, [el('small', { text: t('p.question_n', { n: i + 1 }) + ' · ' + stText }), q.q]),
         q.img ? qImage(q.img) : null, ul]));
@@ -673,6 +689,8 @@ function previewStart() {
     keys.forEach(function (k) {
       var q = D.pack.q[k]; if (!q) return;
       out[k] = q.text && dys && q.mc ? { q: q.q, opts: q.mc, img: q.img || '' } : q.num ? { q: q.q, opts: [], text: 1, num: 1, neg: q.val < 0 ? 1 : 0, img: q.img || '' } : q.text ? { q: q.q, opts: [], text: 1, img: q.img || '' } : { q: q.q, opts: q.opts, img: q.img || '' };
+      if (q.last) out[k].last = 1;
+      if (q.min && out[k].text) out[k].min = q.min;
     });
     return out;
   };
@@ -709,6 +727,7 @@ function previewStart() {
         out.qs[k] = q.text && q.mc && (typeof ans[k] === 'number' || (ans[k] === undefined && w.dys)) ? { q: q.q, opts: q.mc, img: q.img || '', ok: q.mok }
           : q.num ? { q: q.q, opts: [], text: 1, num: 1, ok: numText(q), img: q.img || '' } : q.text ? { q: q.q, opts: [], text: 1, acc: ansAccepted(q), img: q.img || '' } : { q: q.q, opts: q.opts, img: q.img || '', ok: q.ok };
         if (q.void) out.qs[k].void = q.void;
+        if (q.any) { out.qs[k].any = 1; if (q.min) out.qs[k].min = q.min; }
         if (drop.indexOf(k) >= 0) out.qs[k].void = 'rel';
       });
       return Object.assign(out, { name: t('p.preview_pupil'), cls: D.cls, title: D.title, sent: '', group: w.g, ok: ok, n: counted.length, pct: counted.length ? ok / counted.length : 0,
@@ -785,6 +804,9 @@ function speakQuestion() {
   var inp = $('g-input');
   inp.addEventListener('input', pupilType);
   inp.addEventListener('change', pupilType);
+  // viacriadkové políčko: Enter robí nový riadok (uloží sa ako medzera)
+  $('g-area').addEventListener('input', pupilType);
+  $('g-area').addEventListener('change', pupilType);
   // Enter: na ďalšiu otázku (pri poslednej sa klávesnica len skryje)
   inp.addEventListener('keydown', function (e) {
     if (e.key !== 'Enter' || e.isComposing) return;

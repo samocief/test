@@ -1,5 +1,27 @@
 # Zmeny
 
+## 1.18 (2026-12-01) – treba vymeniť skript tabuľky
+
+- **Stĺpec Ú sa volá Extra** a môže v ňom byť viac vecí naraz, v ľubovoľnom poradí, veľké aj malé písmená, s dĺžňom aj bez (napr. `UP20`).
+  Vysvetlivky sú v poznámke v hlavičke stĺpca.
+  - **U** = úľava pre žiakov z hárka Čas (ako doteraz v stĺpci Ú).
+  - **P** = posledná otázka: aj pri náhodnom poradí ju žiaci majú na konci. Ak je takých viac, idú na koniec v poradí ako v hárku.
+    Na konci sú aj v tlači, v PDF žiaka a v aplikácii učiteľa (značka **P**).
+  - **Číslo** (napr. `20`) = najmenšia dĺžka odpovede pri otázke na dopísanie s prázdnym stĺpcom Správna: uzná sa len odpoveď,
+    ktorá má aspoň toľko písmen a číslic (medzery a interpunkcia sa nerátajú, aby nestačilo „……“). Žiak má väčšie viacriadkové políčko
+    (do 500 znakov) a pod ním počítadlo „Zatiaľ máš 12“ / „✓ Máš 23 znakov“. Na papieri sú pri otázke tri riadky.
+  - Pri prvom otvorení aplikácie učiteľa (alebo Skontrolovať otázky) sa stĺpec **Ú premenuje na Extra** sám: zaškrtnuté políčka sa zmenia
+    na `U`, nezaškrtnuté na prázdnu bunku, zaškrtávacie políčka zmiznú. Zápis „x“ / „áno“ a zaškrtnuté políčko ďalej znamenajú U.
+  - Neznámy zápis (napr. `PZ`) alebo číslo pri otázke, kde neplatí, ohlási Kontrola otázok aj Nová písomka ako upozornenie;
+    otázka sa do testu dostane, platí to, čo sa dalo prečítať.
+- **Prázdny stĺpec Správna = správna je každá odpoveď.** Pri otázke s možnosťami každá vybraná možnosť, pri dopisovaní čokoľvek napísané
+  (s číslom v stĺpci Extra aspoň také dlhé). Bez odpovede 0 bodov. Doteraz bol taký riadok chyba a do testu sa nedostal.
+  - Žiak vo výsledkoch a v PDF vidí „uznáva sa každá odpoveď“ (pri krátkej odpovedi „…s aspoň 20 znakmi“), resp. „správna je každá možnosť“.
+  - Hárok výsledkov: v poznámke „Správne: každá odpoveď…“, pri krátkej odpovedi aj počet znakov.
+  - Záložka Otázky: odpovede sa pri takej otázke neuznávajú (nie je čo). Pri otázke s možnosťami sa dá ťuknutím na písmeno určiť
+    jedna správna možnosť (ako oprava kľúča). Prepočítať body prevezme doplnenú správnu odpoveď z hárka Otázky.
+  - Značka **každá správna** v náhľade otázok a v záložke Otázky.
+
 ## 1.17 (2026-12-01) – treba vymeniť skript tabuľky
 
 - **Úľava (Ú) pre žiakov z hárka Čas.** Nový stĺpec **Ú** v hárku Otázky (zaškrtávacie políčko). Žiaci z hárka Čas dostanú všetky

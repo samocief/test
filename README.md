@@ -13,7 +13,7 @@ Ak písomka nestačí na čas, učiteľ v prehľade pridá žiakovi (alebo všet
 
 | Hárok | Kto ho píše | Obsah |
 |---|---|---|
-| **Otázky** | učiteľ | Test, Skupina (A/B/prázdne = obe), Otázka, A–F (aspoň dve, pri dopisovaní prázdne alebo možnosti pre žiakov z hárka Čas), Správna (písmeno, odpovede oddelené `;` alebo číslo s odchýlkou `~`), Obrázok (odkaz), Aktívna, Ú (úľava pre žiakov z hárka Čas) |
+| **Otázky** | učiteľ | Test, Skupina (A/B/prázdne = obe), Otázka, A–F (aspoň dve, pri dopisovaní prázdne alebo možnosti pre žiakov z hárka Čas), Správna (písmeno, odpovede oddelené `;`, číslo s odchýlkou `~`, prázdne = správna je každá odpoveď), Obrázok (odkaz), Aktívna, Extra (U úľava, P posledná, číslo = najmenšia dĺžka odpovede) |
 | **Žiaci** | učiteľ | zasadací poriadok skopírovaný z Excelu: Trieda, Rad, A, B, A, B … (alebo zoznam: Trieda, Meno, Skupina, Aktívny) |
 | **Čas** | učiteľ | Meno, Čas, Anul.: žiaci, ktorí majú na písomku viac času (prázdny Čas = +50 %, inak napr. `25 %` alebo `5 min`) a komu platí úľava |
 | Testy, Res_…, _balíky | skript | spustené písomky (aj poznámka, náhradný termín: žiaci a zdroj), výsledky podľa abecedy s filtrom (písmeno alebo napísaná odpoveď, ✓ / ✗ / ? na kontrolu, ⊘ anulovaná), snímka otázok |
@@ -29,11 +29,17 @@ Ak písomka nestačí na čas, učiteľ v prehľade pridá žiakovi (alebo všet
 - **Zasadací poriadok v hárku Žiaci** (od verzie skriptu 1.7): celú tabuľku zasadacieho poriadku stačí skopírovať zo svojho Excelu do hárka Žiaci. Hlavička: `Trieda | Rad | A | B | A | B | …`. Každá bunka pod písmenom je jedno miesto, skupina žiaka je písmeno v hlavičke jeho stĺpca, prázdna bunka je prázdne miesto. Riadok bez triedy patrí k triede nad ním, zopakovaná hlavička sa preskočí, trieda „7A“ je to isté ako „7.A“. Skupiny teda idú po stĺpcoch: vedľa seba sedia rôzne skupiny, za sebou tá istá. Prepínač **Šachovnica** pri novom teste skupiny v každom druhom rade prehodí (podľa stĺpca Rad), takže inú skupinu má aj sused vpredu a vzadu. Hlavička môže mať aj ďalšie písmená (A/B/C), testy však zatiaľ majú len dve sady (A a B), žiaci ďalších skupín píšu A. Starší tvar hárka (Trieda | Meno | Skupina | Aktívny) funguje ďalej.
 - **Viac času** (od verzie skriptu 1.9): do hárka Čas (vytvorí sa sám) skopíruj mená žiakov ako v hárku Žiaci, poradie mena a priezviska ani diakritika nevadí. Dostanú o 50 % viac (zaokrúhlené nahor na celé minúty), inú hodnotu napíš do stĺpca Čas. Čas sa žiakovi zafixuje, keď ťukne na Začať. Vidí ho len žiak sám, v prehľade učiteľa ani vo výsledkoch sa nezobrazuje.
 - **Úprava pre dyslexiu** (od verzie skriptu 1.13): žiaci z hárka Čas majú v teste väčšie písmo a riadkovanie a tlačidlo s reproduktorom, ktoré prečíta otázku aj možnosti (hlasom telefónu, so slúchadlami). Meno „Učiteľ“ v hárku Čas zapne úpravu pre prihlásenie Učiteľ (na vyskúšanie).
-- **Úľava (Ú)** (od verzie skriptu 1.17): otázku (napr. s mapou alebo grafom) zaškrtni v stĺpci **Ú** hárka Otázky. Žiaci z hárka Čas ju
+- **Stĺpec Extra** (od verzie skriptu 1.18, predtým Ú): `U` úľava, `P` posledná otázka, číslo = najmenšia dĺžka odpovede; dá sa kombinovať
+  (`UP20`), veľké aj malé písmená, s dĺžňom aj bez. Starý stĺpec Ú sa premenuje sám (zaškrtnuté = U).
+- **Posledná otázka (P)** (od verzie skriptu 1.18): aj pri náhodnom poradí je u žiakov na konci; viac takých ide na koniec v poradí ako v hárku.
+- **Prázdny stĺpec Správna** (od verzie skriptu 1.18): správna je každá odpoveď (každá možnosť alebo čokoľvek napísané), bez odpovede 0 bodov.
+  S číslom v stĺpci Extra (napr. `P20` pri otázke „Prečo…?“) sa uzná len odpoveď s aspoň toľkými písmenami a číslicami; žiak má väčšie
+  políčko s počítadlom znakov.
+- **Úľava (U)** (od verzie skriptu 1.17): otázku (napr. s mapou alebo grafom) označ v stĺpci **Extra** hárka Otázky písmenom `U`. Žiaci z hárka Čas ju
   píšu ako ostatní, ale ak ju nemajú správne, nezapočíta sa im (vypadne aj z počtu bodov, napr. 7/9). Vynechá sa len vtedy, keď
   im to zvýši percentá (pri čiastočných bodoch číselnej otázky sa porovná s ich priemerom). Komu presne, určuje stĺpec **Anul.**
   v hárku Čas: celý prázdny = všetkým z hárka Čas, ak má niekto `1` (áno, x), len označeným, `0` / nie = nie.
-  Počíta sa pri odovzdaní, znova pri uzavretí písomky (podľa aktuálneho hárka Čas) a pri Prepočítať body (prevezme aj zmenu stĺpca Ú).
+  Počíta sa pri odovzdaní, znova pri uzavretí písomky (podľa aktuálneho hárka Čas) a pri Prepočítať body (prevezme aj zmenu stĺpca Extra).
   V hárku výsledkov má bunka značku `⊘` a poznámku, žiak vo výsledkoch aj v PDF vidí len „nezapočítava sa“.
 - **Ponuka ⋯ pri písomke** (od verzie skriptu 1.15, v zozname písomiek aj v prehľade): štatistika otázok, náhľad ako žiak, tlač,
   otvoriť otázky / výsledky v tabuľke, kopírovať známky (so stupnicou), prepočítať body podľa hárka Otázky, anulovať otázku
