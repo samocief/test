@@ -413,6 +413,9 @@ body.dys .rq li{font-size:1.1rem;line-height:1.55;padding:6px 10px}
 button.kebab{min-width:40px;min-height:34px;padding:0 8px;font-size:1.25rem;line-height:1;font-weight:800;letter-spacing:.05em}
 button.kebab[aria-expanded=true]{border-color:var(--accent);color:var(--accent)}
 td.act button.kebab{margin-left:4px;vertical-align:middle}
+button.mini.mv{min-width:34px;padding:0 6px;font-size:.8rem;vertical-align:middle}
+td.act button.mv+button.mv{margin-left:2px}
+button.mini.mv:disabled{opacity:.3}
 .titlerow{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
 .menu{position:absolute;z-index:30;min-width:240px;max-width:min(340px,calc(100vw - 16px));max-height:calc(100vh - 16px);overflow-y:auto;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:6px;box-shadow:0 10px 30px rgba(0,0,0,.22);display:flex;flex-direction:column}
 .menu button{display:flex;flex-direction:column;align-items:flex-start;gap:1px;width:100%;text-align:left;border:0;border-radius:8px;background:none;padding:9px 12px;min-height:40px;font-weight:600}
