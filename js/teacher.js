@@ -4,7 +4,7 @@
  */
 var T = { s: '', k: '', dz: false, dk: '', init: null, oldScript: false, listOpen: false, printOpen: false, cur: null, poll: null, tab: 'new', sub: 'over', showRes: false, qsForce: false };
 // NEED_SCRIPT: bez neho aplikácia nefunguje; FEAT_SCRIPT: akcie v ponuke ⋯ (premenovať, duplikovať, …), so starším skriptom sú vypnuté.
-var FORM_KEY = 'form', NEED_SCRIPT = '1.14', FEAT_SCRIPT = '1.15';
+var FORM_KEY = 'form', NEED_SCRIPT = '1.14', FEAT_SCRIPT = '1.15', MOVE_SCRIPT = '1.19';
 // Názov písomky je zároveň jej id (odkaz, QR, hárok výsledkov, priečinok s PDF): bez diakritiky, medzier a bodiek, unikátny bez ohľadu na veľké písmená.
 var NAME_RE = /^[A-Za-z0-9_-]+$/, NAME_MAX = 40;
 
@@ -39,7 +39,7 @@ async function teacherStart() {
   show('t-load', 't');
   try { T.init = await apiRetry('tInit', A(), 3); }
   catch (e) { tConnect(e.code === 'auth' ? t('t.connect_auth') : errText(e)); return; }
-  T.oldScript = cmpVer(T.init.v, NEED_SCRIPT) < 0; T.feat = cmpVer(T.init.v, FEAT_SCRIPT) >= 0;
+  T.oldScript = cmpVer(T.init.v, NEED_SCRIPT) < 0; T.feat = cmpVer(T.init.v, FEAT_SCRIPT) >= 0; T.canMove = cmpVer(T.init.v, MOVE_SCRIPT) >= 0;
   if (T.oldScript) tStatus('t-status', t('t.old_script', { v: T.init.v || '?', need: NEED_SCRIPT }), 'bad');
   $('start').disabled = $('prepare').disabled = T.oldScript;
   $('t-sheet').href = T.init.sheetUrl; $('t-sheet').hidden = false;
@@ -406,8 +406,15 @@ function tTestsList() {
   var rows = T.init.tests.slice().reverse();
   if (!rows.length) { box.appendChild(el('p', { class: 'muted', text: t('t.no_tests') })); return; }
   var tb = el('tbody');
-  rows.forEach(function (x) {
-    var arch = x.state === 'archived';
+  rows.forEach(function (x, i) {
+    var arch = x.state === 'archived', title = x.title || x.id;
+    // šípky ▲▼: poradie v zozname (od skriptu 1.19)
+    var mv = function (up) {
+      var edge = up ? i === 0 : i === rows.length - 1;
+      return el('button', { type: 'button', class: 'mini mv', text: up ? '▲' : '▼', 'data-mv': x.id + '|' + (up ? 'up' : 'down'), disabled: edge || !T.canMove,
+        title: T.canMove ? t(up ? 't.move_up' : 't.move_down') : t('t.need_script', { v: MOVE_SCRIPT }), 'aria-label': t(up ? 't.move_up_of' : 't.move_down_of', { title: title }),
+        onclick: function () { tMove(x, up); } });
+    };
     var main = arch ? el('button', { type: 'button', class: 'mini', text: t('t.restore'), onclick: function () { tRestore(x, this); } })
       : el('button', { type: 'button', class: 'mini', text: t('t.open'), onclick: function () { tOpenTest(x.id); } });
     var kebab = el('button', { type: 'button', class: 'kebab', text: '⋯', title: t('t.menu'), 'aria-label': t('t.menu_of', { title: x.title || x.id }), 'aria-haspopup': 'menu', 'aria-expanded': 'false',
@@ -418,9 +425,26 @@ function tTestsList() {
         x.note ? el('div', { class: 'notetxt small', text: x.note }) : null]),
       el('td', { text: x.cls }), el('td', { class: 'num', text: String(x.n) + (x.groups ? ' (A/B)' : '') }),
       el('td', {}, [stateBadge(x.state)]),
-      el('td', { class: 'act' }, [main, kebab])]));
+      el('td', { class: 'act' }, [mv(true), mv(false), main, kebab])]));
   });
   box.appendChild(el('div', { class: 'tablebox' }, [el('table', {}, [el('thead', {}, [el('tr', {}, [t('t.col_test'), t('t.col_class'), t('t.col_n'), t('t.col_state'), ''].map(function (h, i) { return el('th', { class: i === 2 ? 'num' : '', text: h }); }))]), tb])]));
+}
+// Presun v zozname: zoznam sa prekreslí hneď, skript tabuľky dostane presuny po jednom za sebou (aby pri rýchlom ťukaní sedelo poradie).
+// Zoznam je hárok Testy odspodu: „vyššie“ = ďalší prvok v T.init.tests. Pri chybe sa načíta poradie z tabuľky.
+function tMove(x, up) {
+  var a = T.init.tests, k = a.indexOf(x), j = up ? k + 1 : k - 1;
+  if (k < 0 || j < 0 || j >= a.length) return;
+  a[k] = a[j]; a[j] = x;
+  tTestsList();
+  var b = document.querySelector('[data-mv="' + x.id + '|' + (up ? 'up' : 'down') + '"]');
+  if (!b || b.disabled) b = document.querySelector('[data-mv="' + x.id + '|' + (up ? 'down' : 'up') + '"]');
+  if (b) b.focus();
+  T.moveQ = (T.moveQ || Promise.resolve()).then(function () {
+    return api('tMove', A({ t: x.id, up: up ? 1 : 0 }));
+  }).catch(function (e) {
+    tStatus('tests-msg', errText(e), 'bad');
+    return refreshInit().then(function () { if (T.tab === 'tests') tTestsList(); }).catch(function () {});
+  });
 }
 // Náhradný termín: „náhradný termín za Geo8A · 3 žiaci“
 function onlyText(x) {
@@ -935,7 +959,7 @@ function testRef() {
 async function refreshInit() {
   var init = await apiRetry('tInit', A(), 2);
   ['tests', 'taken', 'classes', 'groups', 'bank', 'qGid', 'ssId', 'grades', 'sheetUrl'].forEach(function (k) { if (init[k] !== undefined) T.init[k] = init[k]; });
-  T.feat = cmpVer(init.v, FEAT_SCRIPT) >= 0;
+  T.feat = cmpVer(init.v, FEAT_SCRIPT) >= 0; T.canMove = cmpVer(init.v, MOVE_SCRIPT) >= 0;
   return T.init;
 }
 // Hlásenie pod zoznamom alebo pod hlavičkou písomky, podľa toho, kde učiteľ je.

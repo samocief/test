@@ -1,5 +1,13 @@
 # Zmeny
 
+## 1.19 (2026-12-01) – treba vymeniť skript tabuľky
+
+- **Poradie v zozname písomiek: šípky ▲ ▼** pri každej písomke (aj archivovanej) ju posunú o jedno miesto vyššie / nižšie.
+  Zoznam sa prekreslí hneď, pri rýchlom ťukaní sa presuny pošlú do tabuľky po jednom za sebou. Prvá písomka nemá ▲, posledná ▼.
+  - V tabuľke sa presunie riadok písomky v hárku **Testy** (zoznam je hárok odspodu, najnovšia hore), prázdne riadky sa preskočia.
+  - Ak majú obe písomky hárok výsledkov `Res_…`, prehodí sa aj ich poradie (vľavo je tá, ktorá je v zozname vyššie).
+  - So skriptom 1.18 a starším sú šípky sivé („Potrebuje skript tabuľky 1.19“).
+
 ## 1.18 (2026-12-01) – treba vymeniť skript tabuľky
 
 - **Stĺpec Ú sa volá Extra** a môže v ňom byť viac vecí naraz, v ľubovoľnom poradí, veľké aj malé písmená, s dĺžňom aj bez (napr. `UP20`).

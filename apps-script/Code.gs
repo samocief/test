@@ -65,8 +65,11 @@
  * (v balíku q.last; pri náhodnom poradí ide na koniec, viac takých za sebou v poradí z hárka), číslo = najmenší počet písmen a číslic
  * v odpovedi (q.min, len pri dopisovaní s prázdnym stĺpcom Správna). Dá sa kombinovať: „UP20“. Prázdny stĺpec Správna = správna je
  * každá odpoveď (q.any): pri možnostiach každá vybraná, pri dopisovaní každá napísaná (s q.min aspoň taká dlhá). Bez odpovede 0 bodov.
+ *
+ * Od 1.19: poradie v zozname písomiek (tMove): šípky ▲▼ presunú riadok písomky v hárku Testy o jednu písomku (zoznam je hárok odspodu,
+ * najnovšia hore). Ak majú obe písomky hárok výsledkov, prehodí sa aj poradie hárkov (vľavo je tá, ktorá je v zozname vyššie).
  */
-const VERSION = '1.18';
+const VERSION = '1.19';
 const APP_URL = 'https://samocief.github.io/test/';
 const APP_NAME = 'Písomky';
 
@@ -465,7 +468,8 @@ const ROUTES = {
   pupilInit: pupilInit_, pupilLogin: pupilLogin_, pupilBegin: pupilBegin_, pupilSave: pupilSave_, pupilEvent: pupilEvent_, pupilAway: pupilAway_, pupilSubmit: pupilSubmit_, pupilState: pupilState_, pupilResult: pupilResult_,
   tInit: tInit_, tCreateTest: tCreateTest_, tTest: tTest_, tSetTest: tSetTest_, tUnlock: tUnlock_, tReturn: tReturn_, tAddTime: tAddTime_, tAbsent: tAbsent_, tFixKey: tFixKey_, tTextAns: tTextAns_, tExportPupil: tExportPupil_,
   tArchive: tArchive_, tRestore: tRestore_, tDeleteTest: tDeleteTest_,
-  tRename: tRename_, tDuplicate: tDuplicate_, tRecalc: tRecalc_, tVoid: tVoid_, tNote: tNote_, tGrades: tGrades_
+  tRename: tRename_, tDuplicate: tDuplicate_, tRecalc: tRecalc_, tVoid: tVoid_, tNote: tNote_, tGrades: tGrades_,
+  tMove: tMove_
 };
 function handle_(req) {
   try {
@@ -2027,6 +2031,37 @@ function tDeleteTest_(req) {
     forgetTest_(id);
     try { cache_().remove('Q1_' + id + '_n'); } catch (e) { /* nevadí */ }
     return { ok: true };
+  });
+}
+
+/* ---------- 1.19: poradie v zozname písomiek ---------- */
+// Presunie písomku v zozname o jedno miesto. Zoznam ukazuje hárok Testy odspodu (najnovšia hore), preto „vyššie v zozname“ (req.up)
+// = o riadok nižšie v hárku. Prázdne riadky sa preskočia, riadky sa vymenia celé (hodnoty aj formát). Na kraji zoznamu sa nič nestane.
+function tMove_(req) {
+  const id = String(req.t || ''), up = !!req.up;
+  return withLock_(function () {
+    const t = testsTable_(), c = t.need('id testu'), step = up ? 1 : -1;
+    let i = -1;
+    for (let k = 0; k < t.rows.length; k++) if (s_(t.rows[k][c]) === id) { i = k; break; }
+    if (i < 0) fail_('no_test');
+    let j = i + step;
+    while (j >= 0 && j < t.rows.length && !s_(t.rows[j][c])) j += step;
+    if (j < 0 || j >= t.rows.length) return { ok: true, edge: true };
+    const other = s_(t.rows[j][c]), w = t.sheet.getLastColumn();
+    const ra = t.sheet.getRange(i + 2, 1, 1, w), rb = t.sheet.getRange(j + 2, 1, 1, w);
+    const va = ra.getValues(), vb = rb.getValues(), fa = ra.getNumberFormats(), fb = rb.getNumberFormats();
+    ra.setNumberFormats(fb).setValues(vb);
+    rb.setNumberFormats(fa).setValues(va);
+    // hárky výsledkov (najnovší vľavo): ak majú obe písomky hárok a sú v nesprávnom poradí, presunie sa hárok tejto písomky k druhému
+    try {
+      const a = resultsGet_(id), b = resultsGet_(other);
+      if (a && b && (up ? a.getIndex() > b.getIndex() : a.getIndex() < b.getIndex())) {
+        const active = ss_().getActiveSheet();
+        ss_().setActiveSheet(a); ss_().moveActiveSheet(b.getIndex());
+        if (active) try { ss_().setActiveSheet(active); } catch (e) { /* nevadí */ }
+      }
+    } catch (e) { /* poradie hárkov nie je dôležité */ }
+    return { ok: true, other: other };
   });
 }
 
