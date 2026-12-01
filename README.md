@@ -13,9 +13,9 @@ Ak písomka nestačí na čas, učiteľ v prehľade pridá žiakovi (alebo všet
 
 | Hárok | Kto ho píše | Obsah |
 |---|---|---|
-| **Otázky** | učiteľ | Test, Skupina (A/B/prázdne = obe), Otázka, A–F (aspoň dve, pri dopisovaní prázdne alebo možnosti pre žiakov z hárka Čas), Správna (písmeno, odpovede oddelené `;` alebo číslo s odchýlkou `~`), Obrázok (odkaz), Aktívna |
+| **Otázky** | učiteľ | Test, Skupina (A/B/prázdne = obe), Otázka, A–F (aspoň dve, pri dopisovaní prázdne alebo možnosti pre žiakov z hárka Čas), Správna (písmeno, odpovede oddelené `;` alebo číslo s odchýlkou `~`), Obrázok (odkaz), Aktívna, Ú (úľava pre žiakov z hárka Čas) |
 | **Žiaci** | učiteľ | zasadací poriadok skopírovaný z Excelu: Trieda, Rad, A, B, A, B … (alebo zoznam: Trieda, Meno, Skupina, Aktívny) |
-| **Čas** | učiteľ | Meno, Čas: žiaci, ktorí majú na písomku viac času (prázdny Čas = +50 %, inak napr. `25 %` alebo `5 min`) |
+| **Čas** | učiteľ | Meno, Čas, Anul.: žiaci, ktorí majú na písomku viac času (prázdny Čas = +50 %, inak napr. `25 %` alebo `5 min`) a komu platí úľava |
 | Testy, Res_…, _balíky | skript | spustené písomky (aj poznámka, náhradný termín: žiaci a zdroj), výsledky podľa abecedy s filtrom (písmeno alebo napísaná odpoveď, ✓ / ✗ / ? na kontrolu, ⊘ anulovaná), snímka otázok |
 | Archív | skript | výsledky archivovaných písomiek (jeden hárok pre všetky) |
 
@@ -29,6 +29,12 @@ Ak písomka nestačí na čas, učiteľ v prehľade pridá žiakovi (alebo všet
 - **Zasadací poriadok v hárku Žiaci** (od verzie skriptu 1.7): celú tabuľku zasadacieho poriadku stačí skopírovať zo svojho Excelu do hárka Žiaci. Hlavička: `Trieda | Rad | A | B | A | B | …`. Každá bunka pod písmenom je jedno miesto, skupina žiaka je písmeno v hlavičke jeho stĺpca, prázdna bunka je prázdne miesto. Riadok bez triedy patrí k triede nad ním, zopakovaná hlavička sa preskočí, trieda „7A“ je to isté ako „7.A“. Skupiny teda idú po stĺpcoch: vedľa seba sedia rôzne skupiny, za sebou tá istá. Prepínač **Šachovnica** pri novom teste skupiny v každom druhom rade prehodí (podľa stĺpca Rad), takže inú skupinu má aj sused vpredu a vzadu. Hlavička môže mať aj ďalšie písmená (A/B/C), testy však zatiaľ majú len dve sady (A a B), žiaci ďalších skupín píšu A. Starší tvar hárka (Trieda | Meno | Skupina | Aktívny) funguje ďalej.
 - **Viac času** (od verzie skriptu 1.9): do hárka Čas (vytvorí sa sám) skopíruj mená žiakov ako v hárku Žiaci, poradie mena a priezviska ani diakritika nevadí. Dostanú o 50 % viac (zaokrúhlené nahor na celé minúty), inú hodnotu napíš do stĺpca Čas. Čas sa žiakovi zafixuje, keď ťukne na Začať. Vidí ho len žiak sám, v prehľade učiteľa ani vo výsledkoch sa nezobrazuje.
 - **Úprava pre dyslexiu** (od verzie skriptu 1.13): žiaci z hárka Čas majú v teste väčšie písmo a riadkovanie a tlačidlo s reproduktorom, ktoré prečíta otázku aj možnosti (hlasom telefónu, so slúchadlami). Meno „Učiteľ“ v hárku Čas zapne úpravu pre prihlásenie Učiteľ (na vyskúšanie).
+- **Úľava (Ú)** (od verzie skriptu 1.17): otázku (napr. s mapou alebo grafom) zaškrtni v stĺpci **Ú** hárka Otázky. Žiaci z hárka Čas ju
+  píšu ako ostatní, ale ak ju nemajú správne, nezapočíta sa im (vypadne aj z počtu bodov, napr. 7/9). Vynechá sa len vtedy, keď
+  im to zvýši percentá (pri čiastočných bodoch číselnej otázky sa porovná s ich priemerom). Komu presne, určuje stĺpec **Anul.**
+  v hárku Čas: celý prázdny = všetkým z hárka Čas, ak má niekto `1` (áno, x), len označeným, `0` / nie = nie.
+  Počíta sa pri odovzdaní, znova pri uzavretí písomky (podľa aktuálneho hárka Čas) a pri Prepočítať body (prevezme aj zmenu stĺpca Ú).
+  V hárku výsledkov má bunka značku `⊘` a poznámku, žiak vo výsledkoch aj v PDF vidí len „nezapočítava sa“.
 - **Ponuka ⋯ pri písomke** (od verzie skriptu 1.15, v zozname písomiek aj v prehľade): štatistika otázok, náhľad ako žiak, tlač,
   otvoriť otázky / výsledky v tabuľke, kopírovať známky (so stupnicou), prepočítať body podľa hárka Otázky, anulovať otázku
   (plný bod pre všetkých alebo nezapočítať), poznámka, premenovať, duplikovať / náhradný termín (len pre žiakov, ktorí nepísali,
@@ -36,7 +42,7 @@ Ak písomka nestačí na čas, učiteľ v prehľade pridá žiakovi (alebo všet
 - **Archív** (od verzie skriptu 1.14): **Archivovať** presunie výsledky uzavretej písomky do hárka Archív a hárok `Res_…` zmaže; **Obnoviť** ich vráti späť, **Vymazať** (len archivovaná) písomku zmaže natrvalo. PDF na Disku ostávajú.
 - **Premenovať** mení id písomky (odkaz, hárok výsledkov, priečinok s PDF). Staré odkazy a QR kódy fungujú ďalej.
 - **PDF jedného žiaka:** tlačidlo PDF pri žiakovi v prehľade (napr. na rozhovor s rodičom), súbor s rovnakým menom sa nahradí.
-- **Tlačiť / PDF:** v Novej písomke po výbere testu. Test na papier (skupiny na samostatných stranách), voliteľne väčšie písmo a riadkovanie pre dyslexiu a kľúč so správnymi odpoveďami. PDF cez „Uložiť ako PDF“ v okne tlače.
+- **Tlačiť / PDF:** v Novej písomke po výbere testu. Test na papier (skupiny na samostatných stranách, možnosti v dvoch stĺpcoch A C / B D), voliteľne o niečo väčšie písmo a riadkovanie pre dyslexiu a kľúč so správnymi odpoveďami. PDF cez „Uložiť ako PDF“ v okne tlače.
 - Poradie otázok sa mieša vždy, poradie možností voliteľne (predvolene áno).
 - Správne odpovede neodchádzajú do prehliadača žiaka. Opravuje skript tabuľky.
 - Spustený test má vlastnú snímku otázok. Zmeny v hárku Otázky sa ho netýkajú; chybný kľúč sa opraví v aplikácii učiteľa

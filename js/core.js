@@ -248,6 +248,17 @@ function gradeAns(q, a) {
   return a === q.ok ? 'ok' : 'bad';
 }
 function voidSkip(q) { return !!(q && q.void === 'skip'); }
+// Úľava (Ú, od 1.17; rovnaký kód je v Code.gs): žiakovi z hárka Čas sa otázky označené stĺpcom Ú nezapočítajú, ak mu to pomôže.
+// Vynechajú sa (od najhoršej) tie, ktorých body sú pod jeho priemerom; správna sa nikdy nevynechá a aspoň jedna otázka sa počíta vždy.
+// keys: započítavané otázky (bez anulovaných), pts: {kľúč: body}. Vráti vynechané kľúče.
+function relDrop(pack, keys, pts) {
+  var sum = 0, n = keys.length, out = [];
+  keys.forEach(function (k) { sum += pts[k]; });
+  keys.filter(function (k) { var q = pack.q[k]; return q && q.rel && !q.void && pts[k] < 1; })
+    .sort(function (a, b) { return pts[a] - pts[b]; })
+    .forEach(function (k) { if (n > 1 && pts[k] < sum / n - 1e-9) { sum -= pts[k]; n--; out.push(k); } });
+  return out;
+}
 
 // Správna číselná odpoveď slovami: „750 000 000 ± 20 % (plné body do ± 5 %)“.
 function numText(q) {

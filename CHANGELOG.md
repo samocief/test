@@ -1,5 +1,20 @@
 # Zmeny
 
+## 1.17 (2026-12-01) – treba vymeniť skript tabuľky
+
+- **Úľava (Ú) pre žiakov z hárka Čas.** Nový stĺpec **Ú** v hárku Otázky (zaškrtávacie políčko). Žiaci z hárka Čas dostanú všetky
+  otázky ako ostatní, ale označenú otázku, ktorú nemajú správne, sa im nezapočíta (body napr. 7/9 namiesto 7/10).
+  - Vynechá sa len tá, ktorá žiakovi znižuje výsledok: správne zodpovedaná sa započíta vždy, čiastočné body (číselná otázka) sa porovnajú
+    s jeho priemerom. Aspoň jedna otázka sa počíta vždy. Anulovaná otázka pre všetkých má prednosť.
+  - **Komu:** stĺpec **Anul.** v hárku Čas. Celý prázdny = všetkým z hárka Čas; ak má niekto `1` (alebo áno, x), len označeným; `0` / nie = nie.
+  - Počíta sa vždy z dát: pri odovzdaní, pri uzavretí písomky (podľa aktuálneho hárka Čas) a pri Prepočítať body (prevezme aj zmenu stĺpca Ú).
+  - Hárok výsledkov: v bunke `⊘` za odpoveďou a v poznámke „Nezapočítava sa (úľava Ú, hárok Čas)“. Hlavička otázky má v poznámke „Ú“.
+  - Žiak vo výsledkoch a v PDF vidí pri otázke len „nezapočítava sa“, bez dôvodu. Náhľad ako žiak s dyslexiou počíta rovnako.
+  - Aplikácia učiteľa: v záložke Otázky má otázka značku **Ú**, body a percentá v prehľade aj Kopírovať známky počítajú s úľavou.
+  - Kontrola otázok ukáže, koľko otázok má úľavu.
+- **Tlač: možnosti v dvoch stĺpcoch** po stĺpcoch (A C / B D, A D / B E / C F), aj pri úprave pre dyslexiu. Pod sebou len pri veľmi dlhých možnostiach (nad 70 znakov).
+- **Tlač s úpravou pre dyslexiu: menšie písmo** (13 pt namiesto 14 pt, riadkovanie 1,5 namiesto 1,7, menšie medzery), aby bolo menej strán.
+
 ## 1.16 (2026-11-30) – treba vymeniť skript tabuľky
 
 - **Otázky s dopisovaním ako možnosti pre žiakov z hárka Čas.** Ak má otázka vyplnené možnosti A–F a v stĺpci Správna je

@@ -305,7 +305,7 @@ function tPrint(x) {
 
 /* ---------- písomka na papier (tlač alebo PDF) ---------- */
 // Test z banky na tlač: hlavička s menom, otázky v poradí z hárka Otázky, pri skupinách každá skupina na samostatných stranách.
-// Úprava pre dyslexiu: väčšie písmo, riadkovanie a medzery, možnosti vždy pod sebou. Kľúč: vyznačené správne odpovede.
+// Úprava pre dyslexiu: o niečo väčšie písmo, riadkovanie a medzery. Možnosti v dvoch stĺpcoch. Kľúč: vyznačené správne odpovede.
 function tPrintBox(open) {
   var b = bankTest(), box = $('pr-groups');
   T.printOpen = !!(open && b);
@@ -327,15 +327,18 @@ function tPrintBox(open) {
 // Možnosti otázky na papieri: pri úprave pre dyslexiu aj otázka s dopisovaním, ktorá má možnosti pre žiakov z hárka Čas.
 function paperOpts(q, dys) { return q.opts && q.opts.length ? { opts: q.opts, ok: q.ok } : dys && q.text && q.mc ? { opts: q.mc, ok: q.mok } : null; }
 function paperQ(q, key, dys) {
-  var kids = [el('div', { class: 'pq-q', text: q.q + (key && q.void ? '  (' + t('t.void_badge_' + q.void) + ')' : '') })];
+  var kids = [el('div', { class: 'pq-q', text: q.q + (key && q.void ? '  (' + t('t.void_badge_' + q.void) + ')' : '') + (key && q.rel ? '  (' + t('t.rel_badge') + ')' : '') })];
   if (q.img) kids.push(el('img', { class: 'pq-img', src: q.img, alt: '', onerror: function () { this.remove(); } }));
   var po = paperOpts(q, dys);
   if (po) {
-    var short = !dys && po.opts.every(function (o) { return String(o).length <= 28; });
-    kids.push(el('ol', { class: 'pq-opts' + (short ? ' two' : '') }, po.opts.map(function (o, i) {
+    // dva stĺpce po stĺpcoch (A C / B D, A D / B E / C F), aby sa šetril papier; pod sebou len pri veľmi dlhých možnostiach
+    var two = po.opts.length > 1 && po.opts.every(function (o) { return String(o).length <= 70; });
+    var ol = el('ol', { class: 'pq-opts' + (two ? ' two' : '') }, po.opts.map(function (o, i) {
       var ok = key && i === po.ok;
       return el('li', { class: ok ? 'pk' : '' }, [el('span', { class: 'lt', text: LETTERS[i] }), el('span', { text: o + (ok ? '  ✓' : '') })]);
-    })));
+    }));
+    if (two) ol.style.gridTemplateRows = 'repeat(' + Math.ceil(po.opts.length / 2) + ', auto)';
+    kids.push(ol);
   } else kids.push(el('div', { class: 'pq-line' + (q.num ? ' num' : '') }, key ? [el('span', { text: q.num ? numText(q) : (q.acc || []).join('; ') })] : []));
   return el('li', {}, kids);
 }
@@ -476,9 +479,13 @@ function resScore(r, c) {
   var pack = c.pack, keys = keysOf(r, c);
   if (!pack) { var m = /([\d.,]+)\s*\/\s*(\d+)/.exec(r.points || ''); return { ok: m ? +m[1].replace(',', '.') : null, n: m ? +m[2] : keys.length, pct: typeof r.pct === 'number' ? r.pct : null }; }
   keys = keys.filter(function (k) { return !voidSkip(pack.q[k]); });
-  var ok = 0; keys.forEach(function (k) { ok += ansPts(pack.q[k], r.ans[k]); });
+  var pts = {}; keys.forEach(function (k) { pts[k] = ansPts(pack.q[k], r.ans[k]); });
+  // úľava (Ú): žiakovi z hárka Čas sa otázky, ktoré mu znižujú výsledok, nezapočítajú (r.rel posiela skript tabuľky)
+  var drop = r.rel ? relDrop(pack, keys, pts) : [];
+  if (drop.length) keys = keys.filter(function (k) { return drop.indexOf(k) < 0; });
+  var ok = 0; keys.forEach(function (k) { ok += pts[k]; });
   ok = Math.round(ok * 100) / 100;
-  return { ok: ok, n: keys.length, pct: Math.max(0, (keys.length ? ok / keys.length : 0) - (r.leaves > 0 ? c.d.penalty || 0 : 0)) };
+  return { drop: drop, ok: ok, n: keys.length, pct: Math.max(0, (keys.length ? ok / keys.length : 0) - (r.leaves > 0 ? c.d.penalty || 0 : 0)) };
 }
 // Posledný odovzdaný pokus každého žiaka. res = všetky odovzdané (aj učiteľ), stat = bez učiteľa, absent = neprítomní.
 function tPrepResults(c) {
@@ -1144,6 +1151,7 @@ async function tRecalcDlg(x) {
 function voidCtl(it) {
   var q = it.q, kids = [];
   if (q.void) kids.push(el('span', { class: 'badge warn', text: t('t.void_badge_' + q.void) }));
+  if (q.rel) kids.push(el('span', { class: 'badge g', text: t('t.rel_badge'), title: t('t.rel_title') }));
   if (!T.dz && T.feat) kids.push(el('button', { type: 'button', class: 'mini', text: t(q.void ? 't.void_change' : 't.void_btn'), onclick: function () { tVoidDlg(it); } }));
   return kids.length ? el('span', { class: 'voidctl' }, kids) : null;
 }

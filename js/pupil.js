@@ -696,8 +696,12 @@ function previewStart() {
     pupilSubmit: function (d) { PV.ans = d.ans || {}; PV.done = true; PV.state = 'closed'; return { ok: true }; },
     pupilResult: function (d) {
       var w = who(d.p), keys = keysFor(w.g), ans = PV.ans, ok = 0, out = { keys: keys, ans: ans, qs: {}, st: {}, pts: {} };
-      var counted = keys.filter(function (k) { return !voidSkip(D.pack.q[k]); });
-      counted.forEach(function (k) { ok += ansPts(D.pack.q[k], ans[k]); });
+      var counted = keys.filter(function (k) { return !voidSkip(D.pack.q[k]); }), pts = {};
+      counted.forEach(function (k) { pts[k] = ansPts(D.pack.q[k], ans[k]); });
+      // náhľad s úpravou pre dyslexiu = žiak z hárka Čas: úľava (Ú) ako v skripte tabuľky
+      var drop = w.dys ? relDrop(D.pack, counted, pts) : [];
+      counted = counted.filter(function (k) { return drop.indexOf(k) < 0; });
+      counted.forEach(function (k) { ok += pts[k]; });
       ok = Math.round(ok * 100) / 100;
       keys.forEach(function (k) {
         var q = D.pack.q[k]; if (!q) return;
@@ -705,6 +709,7 @@ function previewStart() {
         out.qs[k] = q.text && q.mc && (typeof ans[k] === 'number' || (ans[k] === undefined && w.dys)) ? { q: q.q, opts: q.mc, img: q.img || '', ok: q.mok }
           : q.num ? { q: q.q, opts: [], text: 1, num: 1, ok: numText(q), img: q.img || '' } : q.text ? { q: q.q, opts: [], text: 1, acc: ansAccepted(q), img: q.img || '' } : { q: q.q, opts: q.opts, img: q.img || '', ok: q.ok };
         if (q.void) out.qs[k].void = q.void;
+        if (drop.indexOf(k) >= 0) out.qs[k].void = 'rel';
       });
       return Object.assign(out, { name: t('p.preview_pupil'), cls: D.cls, title: D.title, sent: '', group: w.g, ok: ok, n: counted.length, pct: counted.length ? ok / counted.length : 0,
         leaves: 0, penalty: D.penalty, ended: false, reveal: 'all', left: 3600000, dys: w.dys });
