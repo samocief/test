@@ -53,10 +53,12 @@
  * Prepočítať body (tRecalc: kľúč a znenie otázok sa znova načíta z hárka Otázky a prepočítajú sa všetci). Anulovať otázku
  * (tVoid: v balíku void = 'full' plný bod pre všetkých, 'skip' nezapočíta sa). Poznámka k písomke (tNote, stĺpec „poznámka“).
  * Stupnica známok (tGrades). Výsledky v hárku Res_… sú vždy v abecednom poradí (učiteľ na konci) a nový hárok výsledkov má filter.
+ *
  * Od 1.16: otázka s dopisovaním môže mať aj možnosti A–F (v stĺpci Správna je slovo, nie písmeno). Žiaci z hárka Čas ju dostanú
  * s možnosťami (odpoveď = poradie možnosti v q.mc, správna q.mok), ostatní dopisujú. Či má žiak možnosti, sa zafixuje pri štarte (st.mc).
- * Od 1.17: úľava. Otázka označená v hárku Otázky stĺpcom „Ú“ (v balíku q.rel) sa žiakovi z hárka Čas (ak v stĺpci „Anul.“ nemá „nie“)
- * nezapočíta, ak mu to pomôže (relDrop: vynechajú sa označené otázky s bodmi pod jeho priemerom). Píše ich ako ostatní.
+ *
+ * Od 1.17: úľava. Otázka označená v hárku Otázky stĺpcom „Ú“ (v balíku q.rel) sa žiakovi z hárka Čas (podľa stĺpca „Anul.“: celý prázdny = všetkým,
+ * inak len označeným 1 / áno / x) nezapočíta, ak mu to pomôže (relDrop: vynechajú sa označené otázky s bodmi pod jeho priemerom). Píše ich ako ostatní.
  * Počíta sa vždy znova z dát (odovzdanie, uzavretie písomky, prepočítanie), zmena hárka Čas sa prejaví po uzavretí alebo Prepočítať body.
  */
 const VERSION = '1.17';
