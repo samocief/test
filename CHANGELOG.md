@@ -1,5 +1,22 @@
 # Zmeny
 
+## 1.20 (2026-12-10) – treba vymeniť skript tabuľky
+
+- **Rýchlejší skript tabuľky.** Každá požiadavka urobí oveľa menej volaní tabuľky. Na tej istej tabuľke (asi 30 písomiek,
+  zmerané v testovacom prostredí) priemerne na jednu požiadavku:
+  - prehľad písomky (obnovuje sa každých 6 s): 34 → 11,
+  - zoznam písomiek (otvorenie aplikácie učiteľa, po archivovaní, premenovaní…): 196 → 68,
+  - prihlásenie žiaka: 26 → menej ako 1, štart: 14 → menej ako 1, priebežné ukladanie odpovedí: 2 → 0,
+  - odovzdanie: 32 → 17 (do veľkého hárka výsledkov sa pri pridaní riadka číta len hlavička),
+  - uzavretie, prepočítanie, oprava kľúča, archivovanie a ostatné akcie približne o tretinu menej.
+- Časté požiadavky (žiaci počas písania, prehľad písomky) berú hárky **Žiaci** a **Čas** z vyrovnávacej pamäte, najviac 30 s starej.
+  Zmena v týchto hárkoch počas písomky sa tak žiakom a v prehľade prejaví do pol minúty. Zoznam písomiek, nová písomka, uzavretie
+  a prepočítanie bodov ich čítajú vždy priamo z tabuľky (úľava a čas navyše pri uzavretí teda platia podľa aktuálneho hárka Čas).
+- Kontrola základných hárkov (Otázky, Žiaci, Čas, stĺpec Extra) beží raz po nasadení novej verzie skriptu, potom len keď niektorý hárok chýba.
+- Prehľad písomky v aplikácii učiteľa nepošle ďalšiu obnovu, kým predošlá nedobehla (pri pomalom skripte sa požiadavky nehromadia).
+- Výsledky, hárky aj správanie aplikácie sú inak rovnaké (overené porovnaním starého a nového skriptu na celej písomke: rovnaké odpovede
+  aj rovnaký obsah tabuľky).
+
 ## 1.19 (2026-12-01) – treba vymeniť skript tabuľky
 
 - **Poradie v zozname písomiek: šípky ▲ ▼** pri každej písomke (aj archivovanej) ju posunú o jedno miesto vyššie / nižšie.
