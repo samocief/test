@@ -68,8 +68,13 @@
  *
  * Od 1.19: poradie v zozname písomiek (tMove): šípky ▲▼ presunú riadok písomky v hárku Testy o jednu písomku (zoznam je hárok odspodu,
  * najnovšia hore). Ak majú obe písomky hárok výsledkov, prehodí sa aj poradie hárkov (vľavo je tá, ktorá je v zozname vyššie).
+ *
+ * Od 1.20: rýchlosť. Menej volaní tabuľky v jednom spustení (tabuľka, časové pásmo a vlastnosti sa pamätajú, hárky sa hľadajú
+ * jedným getSheets(), pri pridaní výsledku sa číta len hlavička). Časté požiadavky (žiaci, prehľad písomky, HOT_ROUTES) berú hárky
+ * Žiaci a Čas z vyrovnávacej pamäte najviac HOT_SEC sekúnd starej; ostatné akcie ich čítajú vždy z tabuľky. Kontrola základných
+ * hárkov (ensureBaseSheets_) beží raz po nasadení novej verzie, potom len keď niektorý hárok chýba.
  */
-const VERSION = '1.19';
+const VERSION = '1.20';
 const APP_URL = 'https://samocief.github.io/test/';
 const APP_NAME = 'Písomky';
 
@@ -115,8 +120,21 @@ const WHY = { none: 'bez odpovede', ended: 'ukončené' };
 const CHUNK = 40000;
 
 /* ---------- pomocné ---------- */
-function ss_() { return SpreadsheetApp.getActiveSpreadsheet(); }
-function tz_() { return ss_().getSpreadsheetTimeZone() || 'Europe/Bratislava'; }
+// Každé volanie služby Google (tabuľka, vlastnosti, pamäť) trvá desiatky ms, preto sa v rámci jedného spustenia
+// pamätá, čo sa už raz načítalo (globálne premenné sa pri každom spustení skriptu vytvárajú znova).
+let SS_ = null, TZ_ = '', SSID_ = '', HOT = false;
+const MEMO_ = {}, OWN_ = {};
+function ss_() { return SS_ || (SS_ = SpreadsheetApp.getActiveSpreadsheet()); }
+// Časové pásmo a id tabuľky sa nemenia: ukladajú sa aj do vyrovnávacej pamäte skriptu (6 h), takže časté požiadavky žiakov
+// tabuľku vôbec neotvárajú. Kópia tabuľky má vlastný skript, a teda aj vlastnú pamäť.
+function sticky_(key, fn) {
+  try { const c = cache_().get('X1_' + key); if (c) return c; } catch (e) { /* prečítame */ }
+  const v = String(fn() || '');
+  try { if (v) cache_().put('X1_' + key, v, 21600); } catch (e) { /* nevadí */ }
+  return v;
+}
+function tz_() { return TZ_ || (TZ_ = sticky_('TZ', function () { return ss_().getSpreadsheetTimeZone(); }) || 'Europe/Bratislava'); }
+function ssId_() { return SSID_ || (SSID_ = sticky_('SSID', function () { return ss_().getId(); })); }
 function now_(fmt) { return Utilities.formatDate(new Date(), tz_(), fmt || 'yyyy-MM-dd HH:mm:ss'); }
 function s_(v) {
   if (v === null || v === undefined) return '';
@@ -293,14 +311,35 @@ function withLock_(fn) {
   if (!lock.tryLock(25000)) fail_('busy');
   try { return fn(); } finally { lock.releaseLock(); }
 }
-function sheetByNames_(names) { for (let i = 0; i < names.length; i++) { const sh = ss_().getSheetByName(names[i]); if (sh) return sh; } return null; }
+// map = {názov: hárok} zo sheetMap_ (bez ďalších volaní tabuľky)
+function sheetByNames_(names, map) {
+  for (let i = 0; i < names.length; i++) { const sh = map ? map[names[i]] : ss_().getSheetByName(names[i]); if (sh) return sh; }
+  return null;
+}
+// Všetky hárky naraz: {názov: hárok}. Jedno getSheets() namiesto hľadania každého hárka zvlášť.
+function sheetMap_() { const m = {}; ss_().getSheets().forEach(function (sh) { m[sh.getName()] = sh; }); return m; }
+// Požiadavky, ktoré prichádzajú často (žiaci počas písania, prehľad učiteľa každých pár sekúnd): hárky Žiaci a Čas
+// sa berú z vyrovnávacej pamäte, najviac HOT_SEC sekúnd starej. Ostatné akcie (zoznam písomiek, vytvorenie, uzavretie,
+// prepočítanie…) ich čítajú vždy z tabuľky a pamäť tým obnovia. Zmena hárka Žiaci alebo Čas počas písomky sa tak prejaví do pol minúty.
+const HOT_ROUTES = { pupilInit: 1, pupilLogin: 1, pupilBegin: 1, pupilSave: 1, pupilEvent: 1, pupilAway: 1, pupilSubmit: 1, pupilState: 1, pupilResult: 1,
+  tTest: 1, tReturn: 1, tAddTime: 1, tUnlock: 1 };
+const HOT_SEC = 30;
+function hotRead_(key, fn) {
+  if (Object.prototype.hasOwnProperty.call(MEMO_, key)) return MEMO_[key];
+  let v;
+  if (HOT) { try { const c = cache_().get('H1_' + key); if (c) v = JSON.parse(c); } catch (e) { v = undefined; } }
+  if (v === undefined) { v = fn(); try { cache_().put('H1_' + key, JSON.stringify(v), HOT_SEC); } catch (e) { /* príliš veľké, nevadí */ } }
+  return (MEMO_[key] = v);
+}
 
 // Hárok ako tabuľka: hlavička v prvom riadku, stĺpce sa hľadajú podľa začiatku názvu (bez diakritiky, aj viac možných názvov).
-function tableOf_(sheet, label) {
-  const vals = sheet.getDataRange().getValues();
+// headOnly: len hlavička (rows = []), napr. pred pridaním riadka do veľkého hárka výsledkov.
+function tableOf_(sheet, label, headOnly) {
+  const vals = headOnly ? sheet.getRange(1, 1, 1, Math.max(1, sheet.getLastColumn())).getValues() : sheet.getDataRange().getValues();
   const head = (vals[0] || []).map(function (h) { return normName(h); });
   return {
-    sheet: sheet, head: head, rows: vals.slice(1), label: label || sheet.getName(),
+    sheet: sheet, head: head, rows: vals.slice(1),
+    get label() { return label || sheet.getName(); },
     col: function (prefixes) {
       prefixes = [].concat(prefixes);
       for (let p = 0; p < prefixes.length; p++) { const n = normName(prefixes[p]); for (let i = 0; i < head.length; i++) if (head[i] && head[i].indexOf(n) === 0) return i; }
@@ -394,7 +433,8 @@ function extraSpec_(v) {
 // len označeným; „nie“ / 0 = nie. Hlavička nie je povinná.
 // Výsledok: {kľúč mena: {pct} alebo {min}, rel: true/false}.
 function extraKey_(label) { return normName(label).split(' ').filter(String).sort().join(' '); }
-function readExtra_() {
+function readExtra_() { return hotRead_('extra', readExtraSheet_); }
+function readExtraSheet_() {
   const sh = sheetByNames_(SH.extra), out = {};
   let anyRel = false;
   if (!sh || sh.getLastRow() < 1) return out;
@@ -428,11 +468,13 @@ function relOf_(label, ex) { const x = label ? (ex || readExtra_())[extraKey_(la
 function hasRel_(test, pack) { return test.keys.some(function (k) { return pack.q[k] && pack.q[k].rel; }); }
 // Kľúč a adresa sa ukladajú spolu s id tabuľky: v kópii tabuľky (iný učiteľ) neplatia a vytvoria sa nové.
 function ownProp_(name) {
+  if (Object.prototype.hasOwnProperty.call(OWN_, name)) return OWN_[name];
   const v = props_().getProperty(name);
-  if (!v) return '';
-  try { const o = JSON.parse(v); return o && o.ss === ss_().getId() ? String(o.v || '') : ''; } catch (e) { return ''; }
+  let out = '';
+  if (v) try { const o = JSON.parse(v); out = o && o.ss === ssId_() ? String(o.v || '') : ''; } catch (e) { out = ''; }
+  return (OWN_[name] = out);
 }
-function setOwnProp_(name, v) { props_().setProperty(name, JSON.stringify({ ss: ss_().getId(), v: v })); }
+function setOwnProp_(name, v) { props_().setProperty(name, JSON.stringify({ ss: ssId_(), v: v })); OWN_[name] = String(v || ''); }
 function teacherKey_() {
   let k = ownProp_('TKEY');
   if (!k) { k = Utilities.getUuid().replace(/-/g, ''); setOwnProp_('TKEY', k); }
@@ -475,6 +517,7 @@ function handle_(req) {
   try {
     const fn = ROUTES[req && req.a];
     if (!fn) return { error: 'bad_request', msg: String(req && req.a) };
+    HOT = !!HOT_ROUTES[req.a];
     if (req.t) { const al = aliases_()[String(req.t)]; if (al) { req.tOld = String(req.t); req.t = al; } }   // staré odkazy a QR kódy
     if (/^t[A-Z]/.test(req.a)) { if (req.dk && !req.k) dozorAuth_(req); else auth_(req); }
     if (ARCH_BLOCK[req.a] && req.t) { const x = testCached_(String(req.t)); if (x && x.arch) fail_('archived'); }
@@ -612,10 +655,13 @@ function imageUrl_(v) {
 // Otázka s dopisovaním: A … F prázdne, v stĺpci Správna správne odpovede oddelené bodkočiarkou („Dunaj; Danube“).
 // Číselná otázka: A … F prázdne, v stĺpci Správna číslo, voliteľne s odchýlkou (numSpec).
 // Vráti testy (podľa stĺpca Test) s otázkami a zoznam chýb v riadkoch. Kľúč otázky je číslo riadku v hárku.
-function readBank_() {
-  const sh = sheetByNames_(SH.questions);
-  if (!sh) fail_('no_sheet', SH.questions[0]);
-  const t = tableOf_(sh);
+// t = už načítaný hárok Otázky (tableOf_), inak sa prečíta.
+function readBank_(t) {
+  if (!t) {
+    const sh = sheetByNames_(SH.questions);
+    if (!sh) fail_('no_sheet', SH.questions[0]);
+    t = tableOf_(sh);
+  }
   const cT = t.need(['test']), cG = t.col(['skupina', 'group']), cQ = t.need(['otazka', 'question']), cK = t.need(['spravna', 'correct']);
   const cI = t.col(['obrazok', 'image']), cA = t.col(['aktivna', 'aktivny', 'active']);
   // stĺpec Extra (od 1.18: U úľava, P posledná, číslo najmenšia dĺžka odpovede); predtým Ú (úľava, zaškrtávacie políčko)
@@ -704,6 +750,11 @@ function sameCls_(a, b) { return normName(a).replace(/ /g, '') === normName(b).r
 // Každý žiak má group (skupina zo stĺpca) a galt (šachovnica: v každom druhom rade sú skupiny posunuté o jednu, A↔B, pri A/B/C A→B→C→A).
 // alt = true: test so šachovnicou, group = galt.
 function readPupils_(alt) {
+  return hotRead_('pupils', function () { return readPupilsSheet_(false); }).map(function (p) {
+    const o = {}; Object.keys(p).forEach(function (k) { o[k] = k === 'group' && alt ? p.galt : p[k]; }); return o;
+  });
+}
+function readPupilsSheet_(alt) {
   const sh = sheetByNames_(SH.pupils);
   if (!sh) fail_('no_sheet', SH.pupils[0]);
   const t = tableOf_(sh);
@@ -763,8 +814,11 @@ function classGroups_(pupils) {
 }
 /* ---------- testy ---------- */
 function testsTable_() {
-  ensureCols_(ensureSheet_(SH.tests, TEST_HEAD), TEST_HEAD);
-  return tableOf_(ss_().getSheetByName(SH.tests));
+  const sh = ss_().getSheetByName(SH.tests) || ensureSheet_(SH.tests, TEST_HEAD);
+  let t = tableOf_(sh, SH.tests);
+  // stĺpce z novšej verzie sa doplnia (a hárok znova prečíta), len keď niektorý chýba
+  if (TEST_HEAD.some(function (h) { return t.head.indexOf(normName(h)) < 0; })) { ensureCols_(sh, TEST_HEAD); t = tableOf_(sh, SH.tests); }
+  return t;
 }
 function testObj_(t, row) {
   const g = function (p) { const i = t.col(p); return i < 0 ? '' : row[i]; };
@@ -1039,7 +1093,7 @@ function scoreOf_(pack, keys, ans, leaves, rel) {
 function cellOf_(q, a, ended, sc, k) { return cellFor_(q, a, ended) + (sc.drop.indexOf(k) >= 0 ? REL_MARK : ''); }
 function noteOf_(q, a, sc, k) { return noteFor_(q, a) + (sc.drop.indexOf(k) >= 0 ? REL_NOTE : ''); }
 function appendResult_(sh, vals, cells, notes) {
-  const t = tableOf_(sh), row = t.head.map(function () { return ''; }), nrow = row.slice();
+  const t = tableOf_(sh, '', true), row = t.head.map(function () { return ''; }), nrow = row.slice();
   Object.keys(vals).forEach(function (k) { const i = t.col(k); if (i >= 0) row[i] = vals[k]; });
   const first = t.need('body') + 1;
   (cells || []).forEach(function (v, i) { if (first + i < row.length) row[first + i] = v; });
@@ -1050,7 +1104,7 @@ function appendResult_(sh, vals, cells, notes) {
   sh.getRange(r, t.need('body') + 1).setNumberFormat('@');
   rng.setValues([row]);
   if (notes && notes.length) rng.setNotes([nrow]);
-  placeSorted_(sh, r, t.need('ziak'));
+  placeSorted_(sh, r, t.need('ziak'), row[t.need('ziak')]);
 }
 // Poradie riadkov výsledkov: abecedne podľa mena (ako v zozname žiakov), učiteľ na konci. Ďalší pokus toho istého žiaka ide pod predošlý.
 function resCmp_(a, b) {
@@ -1059,9 +1113,9 @@ function resCmp_(a, b) {
   return String(a).localeCompare(String(b), 'sk') || (normName(a) < normName(b) ? -1 : normName(a) > normName(b) ? 1 : 0);
 }
 // Práve pridaný riadok r sa presunie na svoje miesto v abecede (celý riadok aj s poznámkami a formátom).
-function placeSorted_(sh, r, cN) {
+function placeSorted_(sh, r, cN, name) {
   if (r <= 2) return;
-  const me = s_(sh.getRange(r, cN + 1).getValue()), names = sh.getRange(2, cN + 1, r - 2, 1).getValues();
+  const me = s_(name), names = sh.getRange(2, cN + 1, r - 2, 1).getValues();
   for (let i = 0; i < names.length; i++) {
     const n = s_(names[i][0]);
     if (n && resCmp_(me, n) < 0) { sh.moveRows(sh.getRange(r + ':' + r), i + 2); return; }
@@ -1609,36 +1663,44 @@ function tExportPupil_(req) {
 
 /* ---------- učiteľ (s kľúčom) a dozor (s kľúčom jedného testu) ---------- */
 function tInit_() {
-  ensureBaseSheets_();
+  // Kontrola a doplnenie základných hárkov (aj premenovanie stĺpca Ú na Extra) raz po nasadení novej verzie skriptu,
+  // potom len keď niektorý hárok chýba (napr. ho učiteľ zmazal).
+  let map = sheetMap_();
+  if (ownProp_('BASE') !== VERSION || !sheetByNames_(SH.questions, map) || !sheetByNames_(SH.pupils, map) || !sheetByNames_(SH.extra, map)) {
+    ensureBaseSheets_(); setOwnProp_('BASE', VERSION); map = sheetMap_();
+  }
   // jednorazovo po aktualizácii na 1.3: premenovanie starších testov a hárkov výsledkov, zoradenie
-  if (ownProp_('RESORD') !== '1') { try { withLock_(function () { renameOldIds_(); organizeResults_(); }); setOwnProp_('RESORD', '1'); } catch (e) { /* skúsi sa znova nabudúce */ } }
+  if (ownProp_('RESORD') !== '1') { try { withLock_(function () { renameOldIds_(); organizeResults_(); }); setOwnProp_('RESORD', '1'); map = sheetMap_(); } catch (e) { /* skúsi sa znova nabudúce */ } }
   const pupils = readPupils_(), classes = {};
   pupils.filter(function (p) { return p.active; }).forEach(function (p) { (classes[p.cls] = classes[p.cls] || []).push(p.label); });
-  const t = testsTable_(), links = sheetLinks_(t);
+  const qs = sheetByNames_(SH.questions, map);
+  if (!qs) fail_('no_sheet', SH.questions[0]);
+  const qt = tableOf_(qs), t = testsTable_(), links = sheetLinks_(t, map, qs, qt);
   const tests = t.rows.map(function (r) { return testObj_(t, r); }).filter(function (x) { return x.id; })
     .map(function (x) { return { id: x.id, created: x.created, started: x.started, cls: x.cls, bank: x.bank, title: x.title, n: (x.groups ? x.keysA : x.keys).length, groups: x.groups, alt: x.alt, total: x.total,
       state: x.arch ? 'archived' : x.state, archived: x.arch ? x.archived.slice(0, 16) : '', note: x.note, src: x.src, only: x.only.length,
       shuffle: x.shuffle, reveal: x.reveal, keysA: x.keysA.length, keysB: x.keysB.length, link: links.tests[x.id] || null }; });
-  return { v: VERSION, classes: classes, groups: classGroups_(pupils), penalty: LEAVE_PENALTY, tests: tests, taken: takenNames_(t), nameMax: NAME_MAX,
-    bank: readBank_(), sheetUrl: ss_().getUrl(), sheetName: ss_().getName(), ssId: ss_().getId(), qGid: links.qGid, grades: grades_() };
+  return { v: VERSION, classes: classes, groups: classGroups_(pupils), penalty: LEAVE_PENALTY, tests: tests, taken: takenNames_(t, map), nameMax: NAME_MAX,
+    bank: readBank_(qt), sheetUrl: sticky_('URL', function () { return ss_().getUrl(); }), sheetName: ss_().getName(), ssId: ssId_(), qGid: links.qGid, grades: grades_() };
 }
 // Odkazy do tabuľky: hárok Otázky (gid) a pri každej písomke prvý riadok jej testu v hárku Otázky (qRow), hárok výsledkov (gid)
 // alebo pri archivovanej hárok Archív a prvý riadok písomky v ňom (aGid, aRow).
-function sheetLinks_(t) {
-  const out = { qGid: null, tests: {} }, qs = sheetByNames_(SH.questions), ar = ss_().getSheetByName(SH.archive), first = {}, arow = {};
+// map = sheetMap_(), qs = hárok Otázky a tq = jeho tableOf_ (už načítané v tInit_).
+function sheetLinks_(t, map, qs, tq) {
+  const out = { qGid: null, tests: {} }, ar = map[SH.archive] || null, first = {}, arow = {};
   if (qs) {
     out.qGid = qs.getSheetId();
     try {
-      const tq = tableOf_(qs), cT = tq.col(['test']);
+      const cT = tq.col(['test']);
       if (cT >= 0) tq.rows.forEach(function (r, i) { const k = normName(r[cT]); if (k && !first[k]) first[k] = i + 2; });
     } catch (e) { /* bez odkazu na riadok */ }
   }
   if (ar && ar.getLastRow() > 1) ar.getRange(2, 1, ar.getLastRow() - 1, 1).getValues().forEach(function (r, i) { const id = s_(r[0]); if (id && !arow[id]) arow[id] = i + 2; });
-  const cI = t.col('id testu'), cB = t.col('test z banky');
+  const cI = t.col('id testu'), cB = t.col('test z banky'), arGid = ar && Object.keys(arow).length ? ar.getSheetId() : null;
   t.rows.forEach(function (r) {
     const id = s_(r[cI]); if (!id) return;
-    const res = resultsGet_(id);
-    out.tests[id] = { qRow: first[normName(r[cB])] || 0, gid: res ? res.getSheetId() : null, aGid: arow[id] && ar ? ar.getSheetId() : null, aRow: arow[id] || 0 };
+    const res = map[resultsName_(id)] || (map[oldResultsName_(id)] ? resultsGet_(id) : null);
+    out.tests[id] = { qRow: first[normName(r[cB])] || 0, gid: res ? res.getSheetId() : null, aGid: arow[id] && ar ? arGid : null, aRow: arow[id] || 0 };
   });
   return out;
 }
@@ -1657,11 +1719,12 @@ function tGrades_(req) {
   return { ok: true, grades: g };
 }
 // Obsadené názvy písomiek (malými písmenami): id testov, staré id (prezývky) a hárky výsledkov „Res_…“.
-function takenNames_(t) {
+// map = sheetMap_() (voliteľne, ak už je načítaný)
+function takenNames_(t, map) {
   const out = {}, cI = t.need('id testu'), add = function (x) { x = String(x || '').trim().toLowerCase(); if (x) out[x] = 1; };
   t.rows.forEach(function (r) { add(r[cI]); });
   Object.keys(aliases_()).forEach(add);
-  ss_().getSheets().forEach(function (sh) { const m = /^res_(.+)$/i.exec(sh.getName()); if (m) add(m[1]); });
+  Object.keys(map || sheetMap_()).forEach(function (n) { const m = /^res_(.+)$/i.exec(n); if (m) add(m[1]); });
   return Object.keys(out);
 }
 // cfg: {cls, bank (názov testu v hárku Otázky), title, total (min), state, shuffle, reveal ('all'|'pct'), only ('all'|'A'|'B' pri triede bez skupín), alt (šachovnica)}

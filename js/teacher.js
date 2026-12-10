@@ -546,12 +546,15 @@ function tRefresh() {
   });
 }
 // Obnova prehľadu každých 6 s; keď niekto čaká na vrátenie do testu, každé 3 s.
+// Kým predošlá obnova nedobehla (pomalý skript alebo sieť), ďalšia sa nepošle, aby sa požiadavky nenahromadili.
 function tPollStart() {
-  clearInterval(T.poll); T.pollN = 0;
+  clearInterval(T.poll); T.pollN = 0; T.polling = false;
   T.poll = setInterval(function () {
-    if (T.tab !== 'test' || !T.cur || document.hidden) return;
+    if (T.tab !== 'test' || !T.cur || document.hidden || T.polling) return;
     if (++T.pollN % 2 && !(T.waiting && T.waiting.length)) return;
-    tRefresh().catch(function () {});
+    T.polling = true;
+    var done = function () { T.polling = false; };
+    tRefresh().then(done, done);
   }, 3000);
 }
 function tSub(name) {
